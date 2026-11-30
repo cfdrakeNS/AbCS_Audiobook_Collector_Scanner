@@ -114,6 +114,11 @@ echo Creating installer package...
 
 set ISCC=
 
+if defined ProgramW6432 if exist "%ProgramW6432%\Inno Setup 7\ISCC.exe" (
+    set "ISCC=%ProgramW6432%\Inno Setup 7\ISCC.exe"
+    goto found_iscc
+)
+
 if exist "%ProgramFiles%\Inno Setup 7\ISCC.exe" (
     set "ISCC=%ProgramFiles%\Inno Setup 7\ISCC.exe"
     goto found_iscc
