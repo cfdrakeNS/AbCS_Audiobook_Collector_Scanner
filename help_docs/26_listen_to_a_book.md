@@ -108,3 +108,11 @@ Click a guide name, or press Enter on its line, to open it. You can also open th
 - Editing book information or browsing to a missing path: [Book Details](04_book_details.md)
 - Finding the book first: [Find and Filters (Main Window)](03_find_filters.md)
 - Fixing many paths: [Check Book Locations](24_check_book_locations.md)
+
+## Send an MP3 book to a player on Windows
+
+Select a saved audiobook in the results and choose **File > Send Book to Player…**. You can also use **Send Book to Player…** in Book Details. If the saved path is missing, use Listen to repair it first.
+
+Choose a listed removable drive or use **Browse** to choose a writable folder. When a drive is selected, **Browse** opens at its root. Use **Refresh** after inserting or removing a drive. Choose **Send** and review the book title, destination, folder, and size before choosing **Send Book**. To cancel an active transfer, press **Escape** and choose **Yes**. Press **Alt+/** to hear the current status. After a successful transfer, choose **Close** to return to the book. When the transfer finishes, safely eject the media before removing it.
+
+Press **F1** for Send shortcuts or **Shift+F1** for help.

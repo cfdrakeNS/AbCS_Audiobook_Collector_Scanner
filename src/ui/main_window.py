@@ -5,6 +5,7 @@ Primary interface for browsing and managing audiobook collection.
 
 import csv
 import hashlib
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -1709,6 +1710,12 @@ class MainWindow(QMainWindow):
         self.export_library_action = QAction("E&xport Library...", self)
         self.export_library_action.triggered.connect(self.on_export_library)
         file_menu.addAction(self.export_library_action)
+
+        self.send_book_action = QAction("&Send Book to Player…", self)
+        self.send_book_action.triggered.connect(self.on_send_book_clicked)
+        self.send_book_action.setEnabled(False)
+        self.send_book_action.setVisible(sys.platform == "win32")
+        file_menu.addAction(self.send_book_action)
 
         file_menu.addSeparator()
 
@@ -5074,6 +5081,22 @@ class MainWindow(QMainWindow):
             self.preview_action.setEnabled(enabled)
         if hasattr(self, "preview_toolbar_action"):
             self.preview_toolbar_action.setEnabled(enabled)
+        if hasattr(self, "send_book_action"):
+            self.send_book_action.setEnabled(enabled)
+
+    def on_send_book_clicked(self):
+        if self._block_if_selecting():
+            return
+        book = self._current_book_for_preview()
+        if book is None:
+            self.set_status("Select a saved book to send.", announce=True)
+            return
+        from src.ui.send_book_dialog import send_saved_book
+
+        try:
+            send_saved_book(self, book, self._preview_collection_root(book))
+        finally:
+            self.restore_main_focus_after_modal()
 
     def on_preview_clicked(self):
         """Open the focused book in the in-app Listen window."""

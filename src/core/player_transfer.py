@@ -20,6 +20,10 @@ class TransferCancelled(Exception):
     """The transfer was cancelled before publishing a book."""
 
 
+class DestinationUnavailable(OSError):
+    """The selected drive or folder can no longer be used."""
+
+
 @dataclass(frozen=True)
 class TransferTrack:
     source: Path
@@ -86,12 +90,22 @@ def _check_length(path: Path) -> None:
 
 
 def prepare_transfer(
-    source: Path, destination: Path, title: str, *, allow_suffix: bool = False
+    source: Path,
+    destination: Path,
+    title: str,
+    *,
+    allow_suffix: bool = False,
+    expected_volume_serial: int | None = None,
 ) -> TransferPlan:
     """Snapshot the copy layout and check the source and destination."""
     source = source.resolve(strict=True)
-    destination = destination.resolve(strict=True)
-    identity = _folder_identity(destination)
+    try:
+        destination = destination.resolve(strict=True)
+        identity = _folder_identity(destination)
+    except OSError as error:
+        raise _destination_unavailable(destination) from error
+    if expected_volume_serial is not None and identity[2] != expected_volume_serial:
+        raise OSError("The destination changed. Select it again before sending.")
     if destination.is_relative_to(source):
         raise ValueError("Choose a destination outside the source book.")
 
@@ -139,15 +153,39 @@ def prepare_transfer(
     return plan
 
 
+def _destination_unavailable(destination: Path) -> DestinationUnavailable:
+    return DestinationUnavailable(
+        "The destination folder is unavailable. If you removed the drive, reconnect it. "
+        f"Select the destination again and retry. Folder: {destination}"
+    )
+
+
+def _interrupted_destination(staging: Path) -> DestinationUnavailable:
+    return DestinationUnavailable(
+        "The copy stopped because the destination drive was disconnected or the folder became unavailable. "
+        "Reconnect the original drive, select the destination again, and retry. "
+        f"If the partial folder {staging.name} is still in {staging.parent}, you can delete it."
+    )
+
+
+def _check_destination_identity(plan: TransferPlan) -> None:
+    try:
+        identity = _folder_identity(plan.destination)
+    except OSError as error:
+        raise _destination_unavailable(plan.destination) from error
+    if identity != plan.destination_identity:
+        raise DestinationUnavailable(
+            "The destination changed. Select the original drive or choose another destination and retry."
+        )
+
+
 def _check_destination(plan: TransferPlan) -> None:
-    if _folder_identity(plan.destination) != plan.destination_identity:
-        raise OSError("The destination changed. Select it again before sending.")
+    _check_destination_identity(plan)
     if any(
         child.name.casefold() == plan.book_folder.name.casefold()
         for child in plan.destination.iterdir()
     ):
         raise FileExistsError(f"A destination named {plan.book_folder.name} already exists.")
-
 
 
 def _check_space_and_destination(plan: TransferPlan) -> None:
@@ -173,8 +211,21 @@ def copy_book(
     check_cancelled()
     _check_space_and_destination(plan)
 
-    staging = Path(tempfile.mkdtemp(prefix=".abcs-send-", dir=plan.destination))
-    staging_identity = staging.stat()
+    try:
+        staging = Path(tempfile.mkdtemp(prefix=".abcs-send-", dir=plan.destination))
+    except OSError:
+        _check_destination_identity(plan)
+        raise
+
+    try:
+        staging_identity = staging.stat()
+    except OSError:
+        try:
+            _check_destination_identity(plan)
+        except DestinationUnavailable as unavailable:
+            raise _interrupted_destination(staging) from unavailable
+        raise
+
     try:
         copied = 0
         for track in plan.tracks:
@@ -194,11 +245,22 @@ def copy_book(
         staging.rename(plan.book_folder)
     except BaseException as error:
         try:
-            if (_folder_identity(plan.destination) != plan.destination_identity
-                    or not os.path.samestat(staging.stat(), staging_identity)):
-                raise OSError("The staging folder could not be identified.")
+            _check_destination_identity(plan)
+            if not os.path.samestat(staging.stat(), staging_identity):
+                raise OSError("The partial folder could not be identified.")
             shutil.rmtree(staging)
+        except DestinationUnavailable as unavailable:
+            raise _interrupted_destination(staging) from unavailable
         except OSError as cleanup_error:
-            raise OSError(f"{error} Staging cleanup could not be confirmed at {staging}.") from cleanup_error
+            # A drive can be removed after the identity check or during cleanup.
+            try:
+                _check_destination_identity(plan)
+            except DestinationUnavailable as unavailable:
+                raise _interrupted_destination(staging) from unavailable
+            reason = getattr(error, "strerror", None) or str(error)
+            raise OSError(
+                f"{reason} If the partial folder {staging.name} is still in "
+                f"{plan.destination}, delete it before retrying."
+            ) from cleanup_error
         raise
     return plan.book_folder

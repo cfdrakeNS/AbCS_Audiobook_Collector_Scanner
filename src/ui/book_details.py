@@ -4,6 +4,7 @@ Form for viewing and editing individual book information.
 """
 
 import re
+import sys
 from src.database import (
     DatabaseManager,
     Book,
@@ -19,6 +20,7 @@ from src.accessibility.scaling import UIScaler
 from src.accessibility.style_helpers import (
     apply_status_bar_tooltip,
     apply_visual_tooltip_map,
+    build_accessible_button_style,
     build_accessible_message_box_style,
     build_card_panel_style,
     build_modern_button_style,
@@ -794,6 +796,7 @@ class BookDetailsWindow(AccessibleDialog):
             widget.setStyleSheet("")
         for widget in self.findChildren(QPushButton):
             widget.setStyleSheet(button_style)
+        self.send_book_button.setStyleSheet(build_accessible_button_style(scaled_height))
         header_labels = (
             getattr(self, "header_title_label", None),
             getattr(self, "header_meta_label", None),
@@ -1519,6 +1522,15 @@ class BookDetailsWindow(AccessibleDialog):
         self.preview_button.setAutoDefault(False)
         button_layout.addWidget(self.preview_button)
 
+        self.send_book_button = QPushButton("Send Book to Player…")
+        self.send_book_button.setAccessibleName("Send Book to Player")
+        self.send_book_button.setAccessibleDescription("Copy this saved MP3 audiobook to a drive or folder.")
+        self.send_book_button.setDefault(False)
+        self.send_book_button.setAutoDefault(False)
+        self.send_book_button.clicked.connect(self.on_send_book)
+        self.send_book_button.setVisible(sys.platform == "win32")
+        button_layout.addWidget(self.send_book_button)
+
         layout.addLayout(button_layout)
 
         self.status_bar = QStatusBar()
@@ -1563,6 +1575,7 @@ class BookDetailsWindow(AccessibleDialog):
         self.setTabOrder(self.save_button, self.delete_button)
         self.setTabOrder(self.delete_button, self.get_web_details_button)
         self.setTabOrder(self.get_web_details_button, self.preview_button)
+        self.setTabOrder(self.preview_button, self.send_book_button)
 
         # bd#4: Setup keyboard shortcuts
         self.setup_shortcuts()
@@ -1709,6 +1722,7 @@ class BookDetailsWindow(AccessibleDialog):
                     "Listen to this book inside AbCS",
                     "Listen to this book inside AbCS",
                 ),
+                self.send_book_button: "Copy this book to a drive or folder",
             }
         )
         apply_status_bar_tooltip(self.status_bar, "")
@@ -3822,6 +3836,8 @@ class BookDetailsWindow(AccessibleDialog):
         )
         self.preview_button.setVisible(not in_edit)
         self.preview_button.setEnabled(available or can_browse)
+        self.send_book_button.setVisible(sys.platform == "win32" and not in_edit)
+        self.send_book_button.setEnabled(not in_edit and bool(getattr(self.book, "book_id", None)))
         if in_edit:
             self.preview_button.setAccessibleDescription(
                 "Listen is unavailable while editing. Save or cancel first."
@@ -4055,6 +4071,17 @@ class BookDetailsWindow(AccessibleDialog):
         if combo is not None:
             return combo.currentText().strip()
         return ""
+
+    def on_send_book(self):
+        if self.is_new or self._listen_blocked_by_edit():
+            self.set_status("Save the book before sending, or cancel your edits.", announce=True)
+            return
+        from src.ui.send_book_dialog import send_saved_book
+
+        try:
+            send_saved_book(self, self.book, self._preview_collection_root())
+        finally:
+            self.send_book_button.setFocus(Qt.TabFocusReason)
 
     def on_preview(self):
         from src.ui.preview_window import show_preview

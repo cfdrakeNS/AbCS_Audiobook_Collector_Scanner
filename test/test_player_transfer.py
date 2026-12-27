@@ -167,3 +167,41 @@ def test_prepare_reports_insufficient_space(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="not enough free space"):
         prepare_transfer(track, tmp_path, "Book")
     assert list(tmp_path.iterdir()) == [track]
+
+
+@requires_windows
+def test_unplug_during_copy_reports_recovery_instead_of_windows_error(tmp_path, monkeypatch):
+    from errno import EINVAL
+
+    from src.core import player_transfer
+
+    track = tmp_path / "source.mp3"
+    track.write_bytes(b"source")
+    destination = tmp_path / "player"
+    destination.mkdir()
+    plan = prepare_transfer(track, destination, "Book")
+    original_identity = player_transfer._folder_identity
+    disconnected = False
+
+    def folder_identity(folder):
+        if disconnected:
+            raise OSError(EINVAL, "Invalid argument")
+        return original_identity(folder)
+
+    def unplug(_copied):
+        nonlocal disconnected
+        disconnected = True
+        raise OSError(EINVAL, "Invalid argument")
+
+    monkeypatch.setattr(player_transfer, "_folder_identity", folder_identity)
+    with pytest.raises(player_transfer.DestinationUnavailable) as result:
+        copy_book(plan, progress=unplug)
+
+    message = str(result.value)
+    partial, = destination.iterdir()
+    assert partial.name.startswith(".abcs-send-")
+    assert partial.name in message
+    assert str(destination) in message
+    assert "Reconnect the original drive" in message
+    assert "Invalid argument" not in message
+    assert not plan.book_folder.exists()

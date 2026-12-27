@@ -23,6 +23,7 @@ class ShortcutContext(Enum):
     IMPORT_DETAIL_WINDOW = "import_detail_window"
     PATH_HEALTH_WINDOW = "path_health_window"
     PREVIEW_WINDOW = "preview_window"
+    SEND_BOOK_DIALOG = "send_book_dialog"
     HELP_WINDOW = "help_window"
     BATCH_WEB_FETCH_SUMMARY = "batch_web_fetch_summary"
 
@@ -69,6 +70,14 @@ PREVIEW_WINDOW_SHORTCUTS = {
     "P": ("Previous track", "previous_button"),
     "S": ("Speed", "speed_combo"),
 }
+
+SEND_BOOK_DIALOG_SHORTCUTS = {
+    "D": ("Focus Destination", "destinations"),
+    "B": ("Browse for a folder", "browse_button"),
+    "R": ("Refresh the drive list", "refresh_button"),
+    "S": ("Review the transfer before sending", "send_button"),
+}
+
 
 HELP_WINDOW_SHORTCUTS = {
     "L": ("Jump to the left list (topics, sections, or results)", "nav_list"),
@@ -221,6 +230,7 @@ _CONTEXT_SHORTCUTS: Dict[ShortcutContext, Dict[str, Tuple[str, str]]] = {
     ShortcutContext.IMPORT_DETAIL_WINDOW: IMPORT_DETAIL_WINDOW_SHORTCUTS,
     ShortcutContext.PATH_HEALTH_WINDOW: PATH_HEALTH_WINDOW_SHORTCUTS,
     ShortcutContext.PREVIEW_WINDOW: PREVIEW_WINDOW_SHORTCUTS,
+    ShortcutContext.SEND_BOOK_DIALOG: SEND_BOOK_DIALOG_SHORTCUTS,
     ShortcutContext.HELP_WINDOW: HELP_WINDOW_SHORTCUTS,
     ShortcutContext.BATCH_WEB_FETCH_SUMMARY: BATCH_WEB_FETCH_SUMMARY_SHORTCUTS,
 }

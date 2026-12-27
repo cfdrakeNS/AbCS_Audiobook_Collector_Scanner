@@ -49,8 +49,8 @@ Manufacturer documentation establishes the workflows below. No device or Windows
 
 1. Add **File > Send Book to Player…** for the focused result and offer the same command in Book Details. Leave the shortcut TBD. Ctrl+L already opens Listen. Before assigning a shortcut, check existing action bindings, menu mnemonics and the shortcut reference for both windows. Honor existing selection and edit guards. Provide actionable status for a missing path, inaccessible media or unsupported format.
 2. Choose **Victor Reader Stream 3 SD card** or **Choose folder**. Identify mounted destinations with a label and path or drive letter. Select the destination for this transfer only in the MVP. Require explicit selection, especially with several drives present. Offer Browse and Refresh. For Stream, show the card and resulting `$VROtherBooks` path and expect a card initialized in the player. Explain how to initialize or reinsert it when the bookshelf is missing.
-3. Use a small confirmation dialog showing the book title, current destination label and path, proposed book-folder name, file count and size before writing. Use standard labelled controls, predictable tab order, and a confirmation dialog with a safe default. Keep the copy responsive. Give keyboard access to Cancel and announce meaningful progress and results without announcing every file.
-4. On success, report where the book was copied and tell the user to eject the media safely before inserting it in the player. On failure, state what happened and what the user can do next. Restore focus to the originating control or book. Document the workflow in Help using AbCS controls and shortcuts.
+3. Use a small confirmation dialog showing the book title, current destination label and path, proposed book-folder name, file count and size before writing. Use standard labelled controls, predictable tab order, and a confirmation dialog with a safe default. Keep the copy responsive. During the transfer, Escape opens a Yes/No cancellation prompt with No selected. Announce meaningful progress and results without announcing every file.
+4. On success, disable Send, focus Close, report where the book was copied, and tell the user to eject the media safely before inserting it in the player. On failure, state what happened and what the user can do next. Restore focus to the originating control or book. Document the workflow in Help using AbCS controls and shortcuts.
 
 ## Model rules and optional Preferences
 
@@ -64,6 +64,19 @@ In the optional follow-up, add an **Audio Players** tab in Preferences for namin
 - Preflight readability, space and destination writability. Reject targets overlapping the source or staging within the source tree. Recheck the destination identity before writing or publishing, since drives can be removed and letters reused. Treat a successful preflight as provisional.
 - For an existing book folder, offer Cancel or an unused name with a numeric suffix. Default to Cancel. Use a final no-overwrite check that also handles concurrent sends and case-insensitive collisions. Never merge into an existing book folder.
 - Copy in the background into a uniquely named staging directory on the same volume, outside the Stream's recognized bookshelf. Verify all expected files and byte lengths before publishing the completed directory with a same-volume rename. Check cancellation and report write, verification and publish failures. If the source disappears, the card fills up, or the user cancels, remove only staging data owned by that operation. If cleanup fails, report its location when known. A retry starts from a fresh source and destination check. Verify the staging and publish behavior on the supported card filesystems, including recovery after disconnect.
+
+## AbCS 3.3 progress on `send_to+player`
+
+Run AbCS from the checkout with `py -m src.main` and exercise Send from the File menu or Book Details.
+
+| Checkpoint | Progress and verification |
+| --- | --- |
+| 1. Source resolver and copy | Committed in `f04763a`. Temporary-folder tests cover saved-path resolution, multi-disc ordering and copied bytes, unsupported formats, name collisions, cancellation and interrupted writes. |
+| 2. Generic removable destinations | Committed in `f04763a`. Windows detected and selected an exFAT SDXC volume, and the user reported that the removable-destination check worked on their setup. Automated tests cover insufficient space and drive replacement. Review the remaining removable-media cases below before release. |
+| 3. Send dialog | Implemented. Browse opens at the selected drive root. The dialog uses shared AbCS styling, keyboard shortcuts, status readback and Help. The user confirmed the updated flow worked and reported a confusing error when unplugging USB during copying. The follow-up changes explain how to reconnect and retry, identify any partial folder that may remain, and ask for Yes or No when Escape is pressed during copying. The destination dialog uses **Send**, the confirmation uses **Send Book**, and Send is disabled after success. Focused tests cover unplug recovery, both cancellation answers, and completion while the cancellation prompt is open. A physical retest of the revised error and a full JAWS walkthrough are pending. |
+| 4. AbCS entry points | Implemented. Automated tests copied a book from both **File > Send Book to Player…** and **Book Details**. The latest focused run passed 102 tests, including both AbCS entry points and the cancellation confirmation. The Listen track-switching regression was fixed in `5e8dc24`, and the user confirmed the fix. |
+| 5. Victor Reader Stream 3 SD profile | Next implementation step. Add the `$VROtherBooks` profile and test it with an emulated card. Hardware verification is pending on a Stream 3 with an initialized SD card. Record firmware and verify recognition, track order and resume on the player. |
+| 6. Audio Players Preferences | Optional follow-up after the one-time workflow passes. |
 
 ## Implementation and test checkpoints
 
