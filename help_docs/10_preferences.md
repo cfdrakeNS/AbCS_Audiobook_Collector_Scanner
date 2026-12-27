@@ -18,7 +18,7 @@ Preferences controls how AbCS looks and how **import** behaves: theme, zoom, def
 
 ## Window layout
 
-- **Tabs:** Display Settings, Import Settings, Fallback & Auto Correct, and Validation Rules.
+- **Tabs:** Display Settings, Import Settings, Fallback & Auto Correct, Validation Rules, and Audio Players (Windows).
 - Each tab starts with a short instruction line, then its settings. At high zoom, the tab area scrolls.
 - **Footer:** status bar, then the **Restore Defaults** and **Save** buttons.
 
@@ -72,6 +72,12 @@ Help has its own zoom, set at the top of the Help window. See [Help overview](01
 - Saved preferences are kept across restarts.
 - Import and display use the new values from the next action.
 
+## Audio Players (Alt+A, Windows)
+
+Choose **Add**, enter a name, then choose the player profile and browse to the destination folder. For a Victor Reader Stream 3, choose the root of the initialized SD card. Use **Edit** to change an entry or **Forget** to remove it. Select the entry you want to use and check **Use this player for Send**. Choose **Save** or press **Ctrl+S** to keep your changes.
+
+Send uses the player selected here. It preselects the saved folder when it can match the mounted volume. The confirmation shows the current path. If the saved folder is unavailable, choose a drive or use **Browse** for that transfer.
+
 ## Mouse, shortcuts, and accessibility
 
 - Click a tab label to switch sections.
@@ -87,6 +93,7 @@ Help has its own zoom, set at the top of the Help window. See [Help overview](01
 | Alt+B | Browse for default import directory |
 | Alt+F | Fallback & Auto Correct tab |
 | Alt+V | Validation Rules tab |
+| Alt+A | Audio Players tab (Windows) |
 | Alt+R | Restore Defaults |
 | Ctrl+S | Save |
 | Ctrl+Tab / Ctrl+Shift+Tab | Move between tabs |

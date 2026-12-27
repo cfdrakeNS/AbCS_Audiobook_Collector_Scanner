@@ -75,12 +75,14 @@ def test_collision_preserves_existing_book(tmp_path):
 
     with pytest.raises(FileExistsError):
         copy_book(initial)
-    with pytest.raises(FileExistsError):
-        prepare_transfer(track, tmp_path, "Book")
-
-    plan = prepare_transfer(track, tmp_path, "Book", allow_suffix=True)
-    assert copy_book(plan) == tmp_path / "Book (2)"
+    plan = prepare_transfer(track, tmp_path, "Book")
+    with pytest.raises(FileExistsError, match="Confirm overwriting"):
+        copy_book(plan)
     assert protected.read_bytes() == b"existing"
+
+    assert copy_book(plan, overwrite=True) == existing
+    assert list(existing.iterdir()) == [existing / "001 - source.mp3"]
+    assert (existing / "001 - source.mp3").read_bytes() == b"source"
 
 
 @requires_windows
@@ -205,3 +207,86 @@ def test_unplug_during_copy_reports_recovery_instead_of_windows_error(tmp_path, 
     assert "Reconnect the original drive" in message
     assert "Invalid argument" not in message
     assert not plan.book_folder.exists()
+
+
+@requires_windows
+def test_stream_card_publishes_ordered_tracks_to_bookshelf(tmp_path):
+    from src.core.player_transfer import PlayerProfile
+
+    card = tmp_path / "card"
+    shelf = card / "$VROtherBooks"
+    shelf.mkdir(parents=True)
+    source = tmp_path / "source"
+    for number in (1, 2):
+        disc = source / f"Disc {number}"
+        disc.mkdir(parents=True)
+        (disc / "01.mp3").write_bytes(bytes([number]))
+
+    plan = prepare_transfer(source, card, "Test book", profile=PlayerProfile.STREAM_3_SD)
+    staging_paths = []
+
+    def check_staging(_copied):
+        assert list(shelf.iterdir()) == []
+        staging_paths.extend(card.glob(".abcs-send-*"))
+
+    result = copy_book(plan, progress=check_staging)
+    assert staging_paths
+    assert result == shelf / "Test book"
+    assert [(p.name, p.read_bytes()) for p in sorted(result.iterdir())] == [
+        ("001 - 01.mp3", b""),
+        ("002 - 01.mp3", b""),
+    ]
+    assert list(card.iterdir()) == [shelf]
+
+
+def test_stream_card_requires_player_initialized_bookshelf(tmp_path):
+    from src.core.player_transfer import PlayerProfile
+
+    source = tmp_path / "book.mp3"
+    source.write_bytes(b"source")
+    card = tmp_path / "card"
+    card.mkdir()
+
+    with pytest.raises(ValueError, match="Initialize the SD card"):
+        prepare_transfer(source, card, "Test book", profile=PlayerProfile.STREAM_3_SD)
+    assert list(card.iterdir()) == []
+
+
+@requires_windows
+def test_overwrite_restores_previous_book_when_publish_fails(tmp_path, monkeypatch):
+    track = tmp_path / "source.mp3"
+    track.write_bytes(b"new")
+    existing = tmp_path / "Book"
+    existing.mkdir()
+    old = existing / "old.mp3"
+    old.write_bytes(b"old")
+    plan = prepare_transfer(track, tmp_path, "Book")
+    original_rename = Path.rename
+
+    def fail_publish(path, target):
+        if path.name.startswith(".abcs-send-"):
+            raise OSError("Simulated publish failure")
+        return original_rename(path, target)
+
+    monkeypatch.setattr(Path, "rename", fail_publish)
+    with pytest.raises(OSError, match="Simulated publish failure"):
+        copy_book(plan, overwrite=True)
+    assert old.read_bytes() == b"old"
+    assert sorted(tmp_path.iterdir()) == [existing, track]
+
+
+@requires_windows
+def test_overwrite_rejects_a_replaced_book_after_confirmation(tmp_path):
+    track = tmp_path / "source.mp3"
+    track.write_bytes(b"new")
+    existing = tmp_path / "Book"
+    existing.mkdir()
+    plan = prepare_transfer(track, tmp_path, "Book")
+    existing.rename(tmp_path / "previous")
+    existing.mkdir()
+    replacement = existing / "replacement.mp3"
+    replacement.write_bytes(b"other")
+
+    with pytest.raises(FileExistsError, match="existing book folder changed"):
+        copy_book(plan, overwrite=True)
+    assert replacement.read_bytes() == b"other"

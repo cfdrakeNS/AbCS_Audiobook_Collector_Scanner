@@ -208,3 +208,72 @@ def test_fresh_install_import_checks_use_restore_defaults_values(isolated_qsetti
     assert rules["minimum_title_length"].enabled is True
     assert rules["file_structure"].enabled is True
     assert rules["year_out_of_range"].enabled is True
+
+
+def test_audio_players_preferences_add_edit_default_and_forget(
+    tmp_path, ui_scaler, theme_manager, isolated_qsettings, qtbot, monkeypatch
+):
+    import sys
+    import pytest
+    from PySide6.QtCore import QTimer, Qt
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    from src.core.player_preferences import load_player_preferences
+    from src.core.player_transfer import PlayerProfile
+    from src.ui.audio_players_preferences import _DestinationEditor
+
+    if sys.platform != "win32":
+        pytest.skip("Windows Audio Players Preferences")
+
+    folder = tmp_path / "card"
+    folder.mkdir()
+    monkeypatch.setattr(
+        "src.ui.audio_players_preferences.QFileDialog.getExistingDirectory",
+        lambda *args: str(folder),
+    )
+
+    window = PreferencesWindow(ui_scaler, theme_manager)
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(lambda: window.focusWidget() is not None)
+    qtbot.keyClick(window.focusWidget(), Qt.Key.Key_A, Qt.KeyboardModifier.AltModifier)
+    qtbot.waitUntil(lambda: window.tab_widget.currentIndex() == window.TAB_AUDIO_PLAYERS)
+    panel = window.audio_players
+
+    def edit(name, browse):
+        modal = QApplication.activeModalWidget()
+        assert isinstance(modal, _DestinationEditor)
+        modal.name.setText(name)
+        modal.profile.setCurrentIndex(modal.profile.findData(PlayerProfile.STREAM_3_SD))
+        if browse:
+            modal.browse.click()
+        next(b for b in modal.findChildren(QPushButton) if b.text() == "OK").click()
+
+    QTimer.singleShot(0, lambda: edit("My SD card", True))
+    panel.add_button.click()
+    assert panel.destinations.currentText() == "My SD card"
+    panel.default_check.click()
+    assert panel.preferences.default.last_folder == folder
+    assert window._has_unsaved_changes()
+    assert load_player_preferences(window.settings).default is None
+    window.save_button.click()
+
+    reopened = PreferencesWindow(ui_scaler, theme_manager)
+    qtbot.addWidget(reopened)
+    reopened.show()
+    reopened.tab_widget.setCurrentIndex(reopened.TAB_AUDIO_PLAYERS)
+    panel = reopened.audio_players
+    assert panel.preferences.default.name == "My SD card"
+    assert panel.preferences.default.profile is PlayerProfile.STREAM_3_SD
+    assert panel.default_check.isChecked()
+    QTimer.singleShot(0, lambda: edit("Stream SD", False))
+    panel.edit_button.click()
+    assert panel.preferences.default.name == "Stream SD"
+    panel.default_check.click()
+    assert panel.preferences.default is None
+    panel.default_check.click()
+    assert panel.preferences.default.name == "Stream SD"
+    panel.forget_button.click()
+    assert panel.preferences.destinations == ()
+    reopened.save_button.click()
+    assert load_player_preferences(reopened.settings).destinations == ()

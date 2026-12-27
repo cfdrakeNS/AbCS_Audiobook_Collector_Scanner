@@ -209,6 +209,7 @@ PREFERENCES_WINDOW_SHORTCUTS = {
     "B": ("Browse", "browse_button"),
     "F": ("Fallback & Auto Correct tab", "author_fallback_checkbox"),
     "V": ("Validation Rules tab", "rules_section_text"),
+    "A": ("Audio Players tab", "audio_players"),
     "R": ("Restore Defaults", "restore_defaults_button"),
     "/": ("Status bar", "status_bar"),
 }

@@ -75,7 +75,7 @@ def test_escape_cancels_background_copy(selected_dialog, qtbot, monkeypatch):
     dialog, destination = selected_dialog
     started = Event()
 
-    def copy(_plan, *, cancelled, progress):
+    def copy(_plan, *, overwrite, cancelled, progress):
         started.set()
         progress(1)
         deadline = time.monotonic() + 3
@@ -149,7 +149,10 @@ def test_send_from_abcs(entry, main_window, tmp_path, qtbot, monkeypatch):
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
+    from src.core.player_preferences import PlayerPreferences, remember_destination, save_player_preferences
+    from src.core.player_transfer import PlayerProfile
     from src.database.models import Book
+    from src.utils.settings_helpers import app_settings
     from src.database.queries import AuthorQueries, BookQueries
     from src.ui.book_details import BookDetailsWindow
 
@@ -161,6 +164,8 @@ def test_send_from_abcs(entry, main_window, tmp_path, qtbot, monkeypatch):
     source.write_bytes(b"audio")
     destination = tmp_path / "destination"
     destination.mkdir()
+    player = remember_destination("Test player", PlayerProfile.FOLDER, destination)
+    save_player_preferences(app_settings(), PlayerPreferences((player,), 0))
     author = AuthorQueries(window.db).insert("Transfer Author")
     books = BookQueries(window.db)
     book_id = books.insert(Book(title="Transfer Book", author_id=author, path=str(source)))
@@ -203,8 +208,7 @@ def test_send_from_abcs(entry, main_window, tmp_path, qtbot, monkeypatch):
             if modal.status.text().startswith("Book copied"):
                 outcomes.append(modal.status.text())
                 modal.reject()
-            elif modal.destinations.currentData() is None:
-                modal.browse_button.click()
+            elif modal.send_button.isEnabled():
                 modal.send_button.click()
 
     def dismiss_modal():
@@ -291,3 +295,112 @@ def test_transfer_that_finishes_during_cancel_confirmation_reports_success(
     qtbot.waitUntil(lambda: "Book copied" in dialog.status.text())
     assert (destination / "Test audiobook").is_dir()
     assert not dialog.send_button.isEnabled()
+
+
+def test_send_dialog_stream_profile_shows_bookshelf_and_copies(tmp_path, qtbot, monkeypatch):
+    from src.core.player_preferences import PlayerPreferences, remember_destination
+    from src.core.player_transfer import PlayerProfile
+
+    source = tmp_path / "source.mp3"
+    source.write_bytes(b"example")
+    card = tmp_path / "card"
+    shelf = card / "$VROtherBooks"
+    shelf.mkdir(parents=True)
+    player = remember_destination("Test card", PlayerProfile.STREAM_3_SD, card)
+    monkeypatch.setattr(send_book_dialog, "discover_removable_volumes", lambda: ())
+    dialog = send_book_dialog.SendBookDialog(
+        source, "Test audiobook", preferences=PlayerPreferences((player,), 0),
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert not hasattr(dialog, "profiles")
+    confirmations = []
+
+    def confirm(*args, **options):
+        confirmations.append(options["text"])
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(send_book_dialog, "exec_styled_message_box", confirm)
+    dialog.send_button.click()
+    qtbot.waitUntil(lambda: "Book copied" in dialog.status.text())
+    assert PlayerProfile.STREAM_3_SD.value in confirmations[0]
+    assert str(shelf / "Test audiobook") in confirmations[0]
+    assert (shelf / "Test audiobook" / "001 - source.mp3").read_bytes() == b"example"
+
+
+@pytest.mark.parametrize("mounted", ["same volume", "moved", "replacement", "disconnected", "ambiguous"])
+def test_saved_default_requires_matching_volume(tmp_path, qtbot, monkeypatch, mounted):
+    from src.core import player_preferences
+    from src.core.player_preferences import PlayerPreferences, SavedDestination
+    from src.core.player_transfer import PlayerProfile
+    from src.core.player_volumes import WindowsVolume
+
+    old_root = tmp_path / "old"
+    root = old_root if mounted == "same volume" else tmp_path / "new"
+    folder = root / "destination"
+    folder.mkdir(parents=True)
+    current = WindowsVolume(root, "Stream card", 25 if mounted != "replacement" else 90, "exFAT", False)
+    saved = SavedDestination("Stream SD", PlayerProfile.STREAM_3_SD, old_root, 25, "exFAT", Path("destination"))
+    volumes = () if mounted == "disconnected" else (current,)
+    if mounted == "ambiguous":
+        volumes += (WindowsVolume(tmp_path / "other", "Other card", 25, "exFAT", False),)
+
+    def volume_for_path(path):
+        if mounted != "disconnected" and path.is_relative_to(root):
+            return current
+        raise OSError("Drive unavailable")
+
+    monkeypatch.setattr(player_preferences, "volume_for_folder", volume_for_path)
+    monkeypatch.setattr(send_book_dialog, "discover_removable_volumes", lambda: volumes)
+    dialog = send_book_dialog.SendBookDialog(
+        tmp_path / "book.mp3", "Book", preferences=PlayerPreferences((saved,), 0),
+    )
+    qtbot.addWidget(dialog)
+    if mounted in ("same volume", "moved"):
+        assert dialog.destinations.currentData()[0] == folder
+        assert dialog._profile is PlayerProfile.STREAM_3_SD
+        assert dialog.send_button.isEnabled()
+    else:
+        assert dialog.destinations.currentData() is None
+        assert not dialog.send_button.isEnabled()
+        assert "saved destination is unavailable" in dialog.status.text()
+
+
+def test_send_without_selected_player_explains_preferences(main_window, monkeypatch):
+    from src.database.models import Book
+
+    messages = []
+    monkeypatch.setattr(
+        send_book_dialog, "exec_styled_message_box",
+        lambda *args, **options: messages.append(options["text"]),
+    )
+    send_book_dialog.send_saved_book(main_window, Book(title="Book"), "")
+    assert len(messages) == 1
+    assert "You must select a player in Preferences > Audio Players" in messages[0]
+
+
+@pytest.mark.parametrize("confirm_overwrite", [False, True])
+def test_existing_book_requires_overwrite_or_escape(selected_dialog, qtbot, monkeypatch, confirm_overwrite):
+    dialog, destination = selected_dialog
+    existing = destination / "Test audiobook"
+    existing.mkdir()
+    old = existing / "old.mp3"
+    old.write_bytes(b"old")
+    prompts = []
+
+    def respond(*args, **options):
+        prompts.append(options)
+        return QMessageBox.StandardButton.Yes if confirm_overwrite else QMessageBox.StandardButton.Cancel
+
+    monkeypatch.setattr(send_book_dialog, "exec_styled_message_box", respond)
+    dialog.send_button.click()
+    qtbot.waitUntil(lambda: dialog._task is None and len(prompts) == 1)
+    assert prompts[0]["title"] == "Overwrite existing book?"
+    assert prompts[0]["button_texts"][QMessageBox.StandardButton.Yes] == "Overwrite"
+    assert prompts[0]["default_button"] == QMessageBox.StandardButton.Cancel
+    assert "press Escape to cancel" in prompts[0]["text"]
+    if confirm_overwrite:
+        assert (existing / "001 - source.mp3").read_bytes() == b"example"
+        assert not old.exists()
+    else:
+        assert old.read_bytes() == b"old"

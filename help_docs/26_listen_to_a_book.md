@@ -111,8 +111,10 @@ Click a guide name, or press Enter on its line, to open it. You can also open th
 
 ## Send an MP3 book to a player on Windows
 
-Select a saved audiobook in the results and choose **File > Send Book to Player…**. You can also use **Send Book to Player…** in Book Details. If the saved path is missing, use Listen to repair it first.
+First select a player under **Preferences > Audio Players**, check **Use this player for Send**, and save Preferences. Select a saved audiobook in the results and choose **File > Send Book to Player…**. You can also use **Send Book to Player…** in Book Details. If the saved path is missing, use Listen to repair it first.
 
-Choose a listed removable drive or use **Browse** to choose a writable folder. When a drive is selected, **Browse** opens at its root. Use **Refresh** after inserting or removing a drive. Choose **Send** and review the book title, destination, folder, and size before choosing **Send Book**. To cancel an active transfer, press **Escape** and choose **Yes**. Press **Alt+/** to hear the current status. After a successful transfer, choose **Close** to return to the book. When the transfer finishes, safely eject the media before removing it.
+Choose a listed removable drive or use **Browse** to choose a writable folder. When a drive is selected, **Browse** opens at its root. Use **Refresh** after inserting or removing a drive. Choose **Send** and review the book title, destination, folder, and size before choosing **Send Book**. To cancel an active transfer, press **Escape** and choose **Yes**. Press **Alt+/** to hear the current status. After a successful transfer, choose **Close** to return to the book. If the book folder already exists, choose **Overwrite** to replace the whole folder or press **Escape** to keep the existing copy. When the transfer finishes, safely eject the media before removing it.
+
+For a **Victor Reader Stream 3 SD card**, initialize the card in the player, then mount it in the PC's card reader. In **Preferences > Audio Players**, choose the **Victor Reader Stream 3 SD card** profile and save the card root as its destination. In Send, confirm the selected card or Browse to its root if its saved folder is unavailable. AbCS puts the book in its own folder under `$VROtherBooks`. If the bookshelf is missing, return the card to the player to initialize it.
 
 Press **F1** for Send shortcuts or **Shift+F1** for help.
