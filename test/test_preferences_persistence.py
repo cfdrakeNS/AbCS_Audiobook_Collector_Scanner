@@ -252,7 +252,6 @@ def test_audio_players_preferences_add_edit_default_and_forget(
     QTimer.singleShot(0, lambda: edit("My SD card", True))
     panel.add_button.click()
     assert panel.destinations.currentText() == "My SD card"
-    panel.default_check.click()
     assert panel.preferences.default.last_folder == folder
     assert window._has_unsaved_changes()
     assert load_player_preferences(window.settings).default is None
@@ -265,15 +264,57 @@ def test_audio_players_preferences_add_edit_default_and_forget(
     panel = reopened.audio_players
     assert panel.preferences.default.name == "My SD card"
     assert panel.preferences.default.profile is PlayerProfile.STREAM_3_SD
-    assert panel.default_check.isChecked()
+    assert panel.destinations.currentText() == "My SD card"
     QTimer.singleShot(0, lambda: edit("Stream SD", False))
     panel.edit_button.click()
     assert panel.preferences.default.name == "Stream SD"
-    panel.default_check.click()
+    panel.destinations.setCurrentIndex(0)
+    assert panel.destinations.currentText() == "No player selected"
     assert panel.preferences.default is None
-    panel.default_check.click()
+    assert len(panel.preferences.destinations) == 1
+    assert not panel.edit_button.isEnabled()
+    panel.destinations.setCurrentIndex(1)
     assert panel.preferences.default.name == "Stream SD"
     panel.forget_button.click()
     assert panel.preferences.destinations == ()
     reopened.save_button.click()
     assert load_player_preferences(reopened.settings).destinations == ()
+
+
+def test_destination_editor_starts_with_player_then_device_and_uses_device_name(
+    tmp_path, ui_scaler, theme_manager, isolated_qsettings, qtbot, monkeypatch
+):
+    import sys
+    import pytest
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog, QPushButton
+
+    from src.core.player_volumes import WindowsVolume
+    from src.ui.audio_players_preferences import _DestinationEditor
+
+    if sys.platform != "win32":
+        pytest.skip("Windows Audio Players Preferences")
+
+    volume = WindowsVolume(tmp_path, "CFD30gb", 42, "exFAT", False)
+    monkeypatch.setattr(
+        "src.ui.audio_players_preferences.discover_removable_volumes", lambda: (volume,)
+    )
+    monkeypatch.setattr("src.core.player_preferences.volume_for_folder", lambda path: volume)
+    owner = PreferencesWindow(ui_scaler, theme_manager)
+    qtbot.addWidget(owner)
+    editor = _DestinationEditor(owner, None, set())
+    qtbot.addWidget(editor)
+    editor.show()
+    qtbot.waitUntil(editor.profile.hasFocus)
+    qtbot.keyClick(editor.profile, Qt.Key.Key_Tab)
+    assert editor.devices.hasFocus()
+    assert editor.browse.text() == "Browse to device…"
+    assert editor.name.text() == ""
+    editor.devices.setCurrentIndex(1)
+    assert editor.folder.text() == str(tmp_path)
+    qtbot.keyClick(editor.devices, Qt.Key.Key_Tab)
+    assert editor.browse.hasFocus()
+    next(button for button in editor.findChildren(QPushButton) if button.text() == "OK").click()
+    assert editor.result() == QDialog.DialogCode.Accepted
+    assert editor.destination.name == "CFD30gb"
+    assert editor.destination.last_folder == tmp_path

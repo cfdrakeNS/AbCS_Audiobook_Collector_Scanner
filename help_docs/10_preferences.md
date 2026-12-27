@@ -74,9 +74,9 @@ Help has its own zoom, set at the top of the Help window. See [Help overview](01
 
 ## Audio Players (Alt+A, Windows)
 
-Choose **Add**, enter a name, then choose the player profile and browse to the destination folder. For a Victor Reader Stream 3, choose the root of the initialized SD card. Use **Edit** to change an entry or **Forget** to remove it. Select the entry you want to use and check **Use this player for Send**. Choose **Save** or press **Ctrl+S** to keep your changes.
+Choose **Add** and select the player profile first. Then select a device by name and drive letter or use **Browse to device** to locate a drive or folder. Leave the name blank to use the device name or drive letter. For a Victor Reader Stream 3, choose the root of the initialized SD card. Use **Edit** to change an entry or **Forget** to remove it. Choose a player from the **Player for Send** list. Choose **No player selected** to clear the selection and keep your saved players. Choose **Save** or press **Ctrl+S** to keep your changes.
 
-Send uses the player selected here. It preselects the saved folder when it can match the mounted volume. The confirmation shows the current path. If the saved folder is unavailable, choose a drive or use **Browse** for that transfer.
+Send uses the player selected here. It preselects the saved folder when it can match the mounted volume. The transfer confirmation and completion message show the player or device name. If the saved folder is unavailable, choose a drive or use **Browse** for that transfer.
 
 ## Mouse, shortcuts, and accessibility
 

@@ -1524,7 +1524,7 @@ class BookDetailsWindow(AccessibleDialog):
 
         self.send_book_button = QPushButton("Send Book to Player…")
         self.send_book_button.setAccessibleName("Send Book to Player")
-        self.send_book_button.setAccessibleDescription("Copy this saved MP3 audiobook to a drive or folder.")
+        self.send_book_button.setAccessibleDescription("Copy this saved MP3 audiobook to a drive or folder - Ctrl+T")
         self.send_book_button.setDefault(False)
         self.send_book_button.setAutoDefault(False)
         self.send_book_button.clicked.connect(self.on_send_book)
@@ -2029,6 +2029,12 @@ class BookDetailsWindow(AccessibleDialog):
         self.preview_shortcut = QShortcut(QKeySequence("Ctrl+L"), self)
         self.preview_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
         self.preview_shortcut.activated.connect(self.on_preview)
+
+        if sys.platform == "win32":
+            self.send_book_shortcut = QShortcut(QKeySequence("Ctrl+T"), self)
+            self.send_book_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            self.send_book_shortcut.setEnabled(False)
+            self.send_book_shortcut.activated.connect(self.on_send_book)
 
         # Escape key for cancel functionality
         self.escape_shortcut = QShortcut(QKeySequence(Qt.Key_Escape), self)
@@ -2676,6 +2682,8 @@ class BookDetailsWindow(AccessibleDialog):
             ]
         )
         rows.extend((f"Alt+{key}", desc) for key, desc in alt_rows.items())
+        if sys.platform == "win32":
+            rows.append(("Ctrl+T", "Send Book to Player"))
         rows.extend(
             [
                 ("Ctrl+L", "Listen to audiobook"),
@@ -3838,6 +3846,8 @@ class BookDetailsWindow(AccessibleDialog):
         self.preview_button.setEnabled(available or can_browse)
         self.send_book_button.setVisible(sys.platform == "win32" and not in_edit)
         self.send_book_button.setEnabled(not in_edit and bool(getattr(self.book, "book_id", None)))
+        if hasattr(self, "send_book_shortcut"):
+            self.send_book_shortcut.setEnabled(self.send_book_button.isEnabled())
         if in_edit:
             self.preview_button.setAccessibleDescription(
                 "Listen is unavailable while editing. Save or cancel first."

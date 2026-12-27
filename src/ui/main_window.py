@@ -1462,6 +1462,11 @@ class MainWindow(QMainWindow):
                 None,
             ),
             (
+                getattr(self, "send_book_action", None),
+                "Send the focused book to a player - Ctrl+T",
+                None,
+            ),
+            (
                 getattr(self, "preview_action", None),
                 "Listen to the focused book inside AbCS - Ctrl+L",
                 "Listen to the focused book in the Listen window - Ctrl+L",
@@ -1712,6 +1717,8 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self.export_library_action)
 
         self.send_book_action = QAction("&Send Book to Player…", self)
+        if sys.platform == "win32":
+            self.send_book_action.setShortcut(QKeySequence("Ctrl+T"))
         self.send_book_action.triggered.connect(self.on_send_book_clicked)
         self.send_book_action.setEnabled(False)
         self.send_book_action.setVisible(sys.platform == "win32")
@@ -6011,6 +6018,8 @@ class MainWindow(QMainWindow):
                 ("Alt+/", "Read status bar"),
                 ("F1", "Show keyboard shortcuts"),
             ]
+            if sys.platform == "win32":
+                shortcuts.append(("Ctrl+T", "Send Book to Player (File menu)"))
         # Centralize Alt+/ visibility and order
         from src.accessibility.shortcut_helpers import (
             get_accessible_shortcuts_list,

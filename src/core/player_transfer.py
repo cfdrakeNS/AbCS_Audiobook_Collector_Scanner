@@ -26,6 +26,10 @@ class TransferCancelled(Exception):
     """The transfer was cancelled before publishing a book."""
 
 
+class MissingStreamBookshelf(ValueError):
+    """The selected card does not contain the Stream's Other Books folder."""
+
+
 class DestinationUnavailable(OSError):
     """The selected drive or folder can no longer be used."""
 
@@ -39,6 +43,7 @@ class PublishedWithBackup(OSError):
 
     def __init__(self, path: Path, backup: Path):
         self.path = path
+        self.backup = backup
         super().__init__(f"Book copied to {path}. If the previous copy is still at {backup}, you can remove it.")
 
 
@@ -139,10 +144,10 @@ def prepare_transfer(
             resolved_shelf = shelf.resolve(strict=True)
             identity = _folder_identity(resolved_shelf)
         except (FileNotFoundError, NotADirectoryError) as error:
-            raise ValueError(
-                "The selected folder has no $VROtherBooks bookshelf. "
-                "Initialize the SD card in the Victor Reader Stream 3, then reinsert it "
-                "in the card reader and select the card root."
+            raise MissingStreamBookshelf(
+                "The selected location has no $VROtherBooks folder.\n\n"
+                "Initialize the SD card in the Victor Reader Stream 3.\n\n"
+                "Reinsert the card in the PC's card reader and select the card's root folder."
             ) from error
         if resolved_shelf != shelf or (identity[0], identity[2]) != (
             staging_parent_identity[0], staging_parent_identity[2]
@@ -253,11 +258,10 @@ def _check_destination(plan: TransferPlan) -> None:
         raise FileExistsError(f"The existing book folder changed. Review the transfer again: {plan.book_folder}")
 
 
-def _publish_book(plan: TransferPlan, staged: Path) -> Path | None:
+def _publish_book(plan: TransferPlan, staged: Path) -> tuple[Path, os.stat_result] | None:
     """Publish the staged book, retaining a recoverable old copy until success."""
-    _check_destination(plan)
-    original = plan.existing_book
-    if original is None:
+    if plan.existing_book is None:
+        _check_destination(plan)
         staged.rename(plan.book_folder)
         return None
 
@@ -265,10 +269,13 @@ def _publish_book(plan: TransferPlan, staged: Path) -> Path | None:
     backup = backup_root / "book"
     moved = False
     try:
+        _check_destination(plan)
         plan.book_folder.rename(backup)
         moved = True
-        if not _same_book_folder(_book_folder_stat(backup), original):
-            raise FileExistsError("The existing book changed during the transfer.")
+        # Removable filesystems can assign a different identity or timestamp when
+        # a directory is moved. Check the original in place, then track the backup
+        # using its metadata at the new path.
+        backup_info = _book_folder_stat(backup)
         _check_destination_identity(plan)
         staged.rename(plan.book_folder)
     except OSError:
@@ -289,7 +296,7 @@ def _publish_book(plan: TransferPlan, staged: Path) -> Path | None:
             except OSError:
                 pass
         raise
-    return backup_root
+    return backup_root, backup_info
 
 
 def _check_space_and_destination(plan: TransferPlan) -> None:
@@ -349,7 +356,7 @@ def copy_book(
         if actual != {track.name: track.size for track in plan.tracks}:
             raise OSError("The copied files did not match the expected names and sizes.")
         check_cancelled()
-        backup_root = _publish_book(plan, staging)
+        backup_result = _publish_book(plan, staging)
     except OverwriteRecoveryNeeded:
         # A disconnected drive may still contain both copies. Keep them for recovery.
         raise
@@ -373,11 +380,12 @@ def copy_book(
                 f"{staging.parent}, delete it before retrying."
             ) from cleanup_error
         raise
-    if backup_root is not None:
+    if backup_result is not None:
+        backup_root, backup_info = backup_result
         backup = backup_root / "book"
         try:
             _check_destination_identity(plan)
-            if not _same_book_folder(_book_folder_stat(backup), plan.existing_book):
+            if not _same_book_folder(_book_folder_stat(backup), backup_info):
                 raise OSError("The previous book backup changed.")
             shutil.rmtree(backup)
             backup_root.rmdir()

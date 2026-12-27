@@ -290,3 +290,31 @@ def test_overwrite_rejects_a_replaced_book_after_confirmation(tmp_path):
     with pytest.raises(FileExistsError, match="existing book folder changed"):
         copy_book(plan, overwrite=True)
     assert replacement.read_bytes() == b"other"
+
+
+@requires_windows
+def test_overwrite_allows_backup_metadata_to_change_on_removable_media(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from src.core import player_transfer
+
+    track = tmp_path / "source.mp3"
+    track.write_bytes(b"new")
+    existing = tmp_path / "Book"
+    existing.mkdir()
+    (existing / "old.mp3").write_bytes(b"old")
+    plan = prepare_transfer(track, tmp_path, "Book")
+    original_stat = player_transfer._book_folder_stat
+
+    def removable_stat(path):
+        info = original_stat(path)
+        if path.parent.name.startswith(".abcs-previous-"):
+            return SimpleNamespace(
+                st_dev=info.st_dev, st_ino=info.st_ino + 1,
+                st_mtime_ns=info.st_mtime_ns + 2_000_000_000,
+            )
+        return info
+
+    monkeypatch.setattr(player_transfer, "_book_folder_stat", removable_stat)
+    assert copy_book(plan, overwrite=True) == existing
+    assert (existing / "001 - source.mp3").read_bytes() == b"new"
+    assert sorted(tmp_path.iterdir()) == [existing, track]

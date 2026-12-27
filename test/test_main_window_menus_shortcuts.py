@@ -602,3 +602,23 @@ def test_new_book_blocked_while_selecting(main_window):
     window.update_selection_ui()
     window.on_new_book()
     assert "Escape to cancel selection" in (window.statusBar().currentMessage() or "")
+
+
+def test_main_window_f1_lists_send_book_shortcut_on_windows(main_window, monkeypatch):
+    import sys
+
+    from PySide6.QtWidgets import QApplication, QTableWidget
+    from src.ui.accessible_dialog import AccessibleDialog
+
+    rows = []
+
+    def capture(dialog):
+        QApplication.processEvents()
+        table = dialog.findChild(QTableWidget)
+        rows.extend(table.item(row, 0).text() for row in range(table.rowCount()))
+        return 0
+
+    monkeypatch.setattr(AccessibleDialog, "exec", capture)
+    main_window.on_show_shortcuts()
+    matches = [row for row in rows if "Ctrl+T" in row and "Send Book to Player" in row]
+    assert bool(matches) == (sys.platform == "win32")

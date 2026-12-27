@@ -26,6 +26,7 @@ Reference list of keyboard shortcuts for each AbCS window. Most actions are also
 | Alt+T | Toggle want to read filter |
 | Alt+W | Fetch web info (batch when two or more selected) |
 | Ctrl+L | Listen to focused book inside AbCS |
+| Ctrl+T | Send Book to Player (Windows) |
 | Ctrl+I | Import |
 | Ctrl+Shift+I | Import book list |
 | Ctrl+N | New book |
@@ -71,6 +72,7 @@ While books are selected, F1 lists only the shortcuts that still work.
 | Alt+D | Delete book |
 | Alt+W | Get web info |
 | Ctrl+L | Listen to audiobook |
+| Ctrl+T | Send Book to Player (Windows) |
 | Page Up | Previous book (confirms a changed read date first) |
 | Page Down | Next book (confirms a changed read date first) |
 | Escape | Close |
