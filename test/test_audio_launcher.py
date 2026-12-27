@@ -761,12 +761,15 @@ def test_preview_next_returns_focus_to_play_pause(
             self._position = 0
             self._duration = 60_000
             self._rate = 1.0
+            self.source = None
+            self.played_sources = []
 
         def setAudioOutput(self, *_args):
             return None
 
-        def setSource(self, *_args):
-            return None
+        def setSource(self, url):
+            assert self._state == self.PlaybackState.StoppedState
+            self.source = url.toLocalFile()
 
         def setPlaybackRate(self, rate):
             self._rate = rate
@@ -782,6 +785,7 @@ def test_preview_next_returns_focus_to_play_pause(
 
         def play(self):
             self._state = 1
+            self.played_sources.append(self.source)
 
         def pause(self):
             self._state = 2
@@ -824,6 +828,7 @@ def test_preview_next_returns_focus_to_play_pause(
         timeout=1500,
     )
     assert window._playlist_index == 1
+    assert window._player.played_sources == [first.as_posix(), second.as_posix()]
     window._on_duration_changed(60_000)
     assert not hasattr(window, "file_label")
     assert not window.next_button.isEnabled()

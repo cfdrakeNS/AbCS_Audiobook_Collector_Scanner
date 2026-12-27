@@ -535,6 +535,7 @@ class PreviewWindow(AccessibleDialog):
         self._want_play = False
         self._pending_seek_ms: int | None = None
         self._continuing_playback = False
+        self._changing_source = False
         self._audio_devices = None
         self.setWindowModality(Qt.ApplicationModal)
         if player_types is not None:
@@ -1348,7 +1349,14 @@ class PreviewWindow(AccessibleDialog):
         self._reset_position_slider()
         self._want_play = bool(autoplay)
         self._pending_seek_ms = None
-        self._player.setSource(QUrl.fromLocalFile(str(file_path)))
+        # Let Qt finish stopping the old decoder and assigning the new source
+        # before handling any synchronous media-status callbacks.
+        self._changing_source = True
+        try:
+            self._player.stop()
+            self._player.setSource(QUrl.fromLocalFile(str(file_path)))
+        finally:
+            self._changing_source = False
         self._continue_playback()
         self._sync_play_button()
         self._sync_transport_enabled()
@@ -1545,7 +1553,12 @@ class PreviewWindow(AccessibleDialog):
 
     def _continue_playback(self) -> None:
         """Start play after the file is open. Linux drops play and seek before that."""
-        if self._continuing_playback or self._player is None or self._closing:
+        if (
+            self._changing_source
+            or self._continuing_playback
+            or self._player is None
+            or self._closing
+        ):
             return
         ready = self._playback_ready()
         if ready is False:
@@ -1612,7 +1625,7 @@ class PreviewWindow(AccessibleDialog):
     def _on_media_status(self, status) -> None:
         from PySide6.QtMultimedia import QMediaPlayer
 
-        if self._player is None or self._closing:
+        if self._player is None or self._closing or self._changing_source:
             return
         if status in (
             QMediaPlayer.MediaStatus.LoadedMedia,
