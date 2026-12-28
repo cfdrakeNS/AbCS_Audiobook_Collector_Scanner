@@ -34,7 +34,6 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QTimer, QEvent
 from PySide6.QtGui import QShortcut, QKeySequence, QTextCursor
 from shiboken6 import isValid
-import sys
 from datetime import datetime
 
 from src.accessibility.scaling import UIScaler
@@ -60,6 +59,7 @@ from src.accessibility.accessible_events import (
     read_status_bar_message,
 )
 from src.core.player_preferences import PlayerPreferences, load_player_preferences, save_player_preferences
+from src.core.player_volumes import SEND_SUPPORTED
 from src.ui.accessible_dialog import AccessibleDialog
 from src.ui.audio_players_preferences import AudioPlayersPreferences
 from src.utils.settings_helpers import app_settings
@@ -219,7 +219,7 @@ class PreferencesWindow(AccessibleDialog):
             self._build_validation_tab(), "Validation Rules"
         )
         self.audio_players = None
-        if sys.platform == "win32":
+        if SEND_SUPPORTED:
             page, content = self._make_tab_page(
                 self.TAB_AUDIO_PLAYERS, self.TAB_DESCRIPTIONS[self.TAB_AUDIO_PLAYERS]
             )

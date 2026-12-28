@@ -607,7 +607,7 @@ class SendBookDialog(AccessibleDialog):
                     progress(percent)
 
             if isinstance(plan, AndroidTransferPlan):
-                return copy_to_android(plan, cancelled=cancelled, progress=update)
+                return copy_to_android(plan, overwrite=overwrite, cancelled=cancelled, progress=update)
             return copy_book(plan, overwrite=overwrite, cancelled=cancelled, progress=update)
 
         self.progress.setValue(0)
@@ -752,6 +752,9 @@ def send_saved_book(parent, book, collection_root: str) -> None:
             "You must select a player in Preferences > Audio Players. "
             "Choose Set up player and save Preferences.",
         )
+        return
+    if preferences.default.profile is PlayerProfile.ANDROID_USB and PlayerProfile.ANDROID_USB not in PlayerProfile.selectable():
+        _report_send_error(parent, "Android USB transfer is available on Windows. Select a removable drive in Preferences > Audio Players.")
         return
     try:
         import_dir = settings.value(IMPORT_DEFAULT_DIRECTORY_KEY, "", type=str)

@@ -10,10 +10,10 @@
 # Does NOT remove collaborators. Confirm Dominic still has access after going public.
 
 $ErrorActionPreference = "Stop"
-$Abcs = "C:\projects\AbCS"
+$Abcs = Split-Path -Parent $PSScriptRoot
 $Owner = "cfdrakeNS"
 $Repo = "AbCS_Audiobook_Collector_Scanner"
-$Version = "3.2"
+$Version = "3.3"
 $Tag = "v$Version"
 $ReleaseName = "AbCS v$Version"
 $WinZip = "AbCS-Setup-v$Version.zip"
@@ -121,9 +121,9 @@ Set-Location $Abcs
 Write-Step "Verify installer zips exist"
 $winPath = Join-Path $Abcs "releases\$WinZip"
 $linuxPath = Join-Path $Abcs "releases\$LinuxZip"
-$linuxLegacyPath = Join-Path $Abcs "releases\$LinuxZipLegacy"
-if (-not (Test-Path -LiteralPath $linuxPath)) {
-    if (Test-Path -LiteralPath $linuxLegacyPath) {
+$releaseFiles = @(Get-ChildItem -LiteralPath (Join-Path $Abcs "releases") -File)
+if ($releaseFiles.Name -cnotcontains $LinuxZip) {
+    if ($releaseFiles.Name -icontains $LinuxZipLegacy) {
         throw (
             "Linux zip must be lowercase '$LinuxZip'. " +
             "Found legacy/mixed-case '$LinuxZipLegacy' - rename it to lowercase and re-run."
@@ -131,7 +131,7 @@ if (-not (Test-Path -LiteralPath $linuxPath)) {
     }
     throw "Missing Linux installer: $linuxPath (expected lowercase build output)"
 }
-if (Test-Path -LiteralPath $linuxLegacyPath) {
+if ($releaseFiles.Name -ccontains $LinuxZipLegacy) {
     Write-Host (
         "  WARNING: also found legacy '$LinuxZipLegacy' - upload uses lowercase '$LinuxZip' only."
     ) -ForegroundColor Yellow
@@ -160,28 +160,28 @@ if ($winExeNames | Where-Object { $_ -match '^AbCS-Setup-.+\.exe$' }) {
 
 Write-Step "Verify git tag $Tag on main (create/push if missing)"
 Invoke-Git @("fetch", "origin", "main")
+$mainVersion = git show "origin/main:src/build_config.py" | Where-Object { $_ -match '^APP_VERSION\s*=' }
+if ($LASTEXITCODE -ne 0 -or $mainVersion -notmatch ('^APP_VERSION\s*=\s*"' + [regex]::Escape($Version) + '"\s*$')) {
+    throw "Merge AbCS v$Version into origin/main before publishing $Tag."
+}
+$mainCommit = git rev-parse origin/main
 $localTag = git tag -l $Tag
 if (-not $localTag) {
-    Invoke-Git @("tag", "-a", $Tag, "-m", $ReleaseName)
+    Invoke-Git @("tag", "-a", $Tag, $mainCommit, "-m", $ReleaseName)
+}
+elseif ((git rev-parse "$Tag^{commit}") -ne $mainCommit) {
+    throw "$Tag already points to a different commit. Verify the release commit before publishing."
 }
 Invoke-Git @("push", "origin", $Tag)
 
 $releaseNotes = @"
 AbCS $Version
 
-Version 3.2 is the current download. It continues screen reader fixes found in testing after 3.0.
-
-**What's new in version 3**
-- Listen: play a book inside AbCS, move between files, seek, rewind and fast-forward 30 seconds, change speed, and resume from a saved listening position.
-- Collections can have a collection folder, so a library on a removable drive keeps working when the drive letter changes.
-- Want to Read and In Progress marks and filters, with totals in Statistics.
-- Series numbers are stored and sorted, separate from the title.
-- Web metadata fetch runs in the background, for one book or a selection, with a review summary.
-- Manage, then Check Book Locations finds blank, missing, or moved book paths and exports them to CSV.
-- Export the visible list or selected books to CSV or JSON. Import book lists from spreadsheets.
-- Consistent shortcuts: Ctrl+L Listen, Ctrl+S Save, Ctrl+F Find. Updated help with Related help links and a Glossary.
-
-Full list: Help, What's New in Version 3.
+**What's new in version 3.3**
+- On Windows and Linux, use **Send Book to Player** (Ctrl+T) from the main window or Book Details to copy saved MP3 books to USB drives and SD cards. On Windows, you can also send to Android devices in USB File Transfer mode.
+- Set up one destination in **Preferences > Audio Players**. Reconnect a missing device and choose **Retry**.
+- Open **Send Book to Player** from the Help topic list or press Shift+F1 in the transfer window.
+- Listen switches tracks more reliably, including when using the next-track shortcut.
 
 **Downloads**
 - **Windows:** ``$WinZip`` - extract and run ``AbCS-Setup.exe`` (SmartScreen may warn; see README).

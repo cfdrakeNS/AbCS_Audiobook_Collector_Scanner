@@ -209,6 +209,7 @@ begin
     '• Collections, reading history, and library statistics.' + #13#10 +
     '• Want to Read and In Progress tracking with playback resume.' + #13#10 +
     '• Listen to audiobooks inside AbCS with playback controls.' + #13#10 +
+    '• Send saved MP3 audiobooks to USB drives, SD cards, and Android devices over USB.' + #13#10 +
     '• Check book paths and browse to repair a book''s location.' + #13#10 +
     '• Export library metadata to CSV or JSON.' + #13#10 +
     '• Embedded audiobook cover art in Listen and Book Details.' + #13#10 +

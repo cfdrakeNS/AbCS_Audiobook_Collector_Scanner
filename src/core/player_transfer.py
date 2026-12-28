@@ -1,13 +1,15 @@
-"""Prepare and copy a saved MP3 audiobook to a Windows folder."""
+"""Prepare and copy a saved MP3 audiobook to mounted media."""
 
 from __future__ import annotations
 
+import ctypes
 import os
 import re
 import shutil
 import stat
 import tempfile
 import time
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -16,7 +18,7 @@ from threading import Lock
 
 from src.core.audio_launcher import resolve_preview_playlist
 from src.core.library_root import resolve_book_location
-from src.core.player_volumes import volume_for_folder
+from src.core.player_volumes import SEND_SUPPORTED, volume_for_folder
 
 
 _publish_lock = Lock()
@@ -58,7 +60,11 @@ class PlayerProfile(Enum):
 
     @classmethod
     def selectable(cls) -> tuple[PlayerProfile, ...]:
-        return tuple(profile for profile in cls if profile not in (cls.FOLDER, cls.STRATUS_M, cls.JOY_PLAYER))
+        legacy = (cls.FOLDER, cls.STRATUS_M, cls.JOY_PLAYER)
+        return tuple(
+            profile for profile in cls if profile not in legacy
+            and (profile is not cls.ANDROID_USB or sys.platform == "win32")
+        )
 
 
 class TransferCancelled(Exception):
@@ -132,12 +138,12 @@ def _safe_name(name: str, limit: int) -> str:
     return name[:limit].rstrip(". ")
 
 
-def _folder_identity(folder: Path) -> tuple[int, int, int | None]:
+def _folder_identity(folder: Path, *, mounted: bool = False) -> tuple[int, int, int | None]:
     info = folder.stat()
     if not stat.S_ISDIR(info.st_mode):
         raise NotADirectoryError(str(folder))
     serial = None
-    if os.name == "nt":
+    if os.name == "nt" or mounted:
         volume = volume_for_folder(folder)
         if volume.read_only:
             raise PermissionError(f"The volume at {volume.root} is read-only.")
@@ -190,7 +196,7 @@ def prepare_transfer(
     source = source.resolve(strict=True)
     try:
         destination = destination.resolve(strict=True)
-        identity = _folder_identity(destination)
+        identity = _folder_identity(destination, mounted=expected_volume_serial is not None)
     except OSError as error:
         raise _destination_unavailable(destination) from error
     if expected_volume_serial is not None and identity[2] != expected_volume_serial:
@@ -208,7 +214,7 @@ def prepare_transfer(
         else:
             try:
                 resolved_shelf = shelf.resolve(strict=True)
-                identity = _folder_identity(resolved_shelf)
+                identity = _folder_identity(resolved_shelf, mounted=staging_parent_identity[2] is not None)
             except (FileNotFoundError, NotADirectoryError) as error:
                 if profile is PlayerProfile.STRATUS_M:
                     instructions = (
@@ -272,9 +278,10 @@ def _interrupted_destination(staging: Path) -> DestinationUnavailable:
 
 def _check_destination_identity(plan: TransferPlan) -> None:
     try:
-        staging_identity = _folder_identity(plan.staging_parent)
+        mounted = plan.staging_parent_identity[2] is not None
+        staging_identity = _folder_identity(plan.staging_parent, mounted=mounted)
         identity = (
-            _folder_identity(plan.destination)
+            _folder_identity(plan.destination, mounted=mounted)
             if plan.destination_identity is not None and plan.destination != plan.staging_parent
             else staging_identity
         )
@@ -328,7 +335,7 @@ def _publish_book(plan: TransferPlan, staged: Path) -> tuple[Path, os.stat_resul
     """Publish the staged book, retaining a recoverable old copy until success."""
     if plan.existing_book is None:
         _check_destination(plan)
-        staged.rename(plan.book_folder)
+        _rename_without_replacing(staged, plan.book_folder)
         return None
 
     backup_root = Path(tempfile.mkdtemp(prefix=".abcs-previous-", dir=plan.staging_parent))
@@ -343,12 +350,12 @@ def _publish_book(plan: TransferPlan, staged: Path) -> tuple[Path, os.stat_resul
         # using its metadata at the new path.
         backup_info = _book_folder_stat(backup)
         _check_destination_identity(plan)
-        staged.rename(plan.book_folder)
+        _rename_without_replacing(staged, plan.book_folder)
     except OSError:
         try:
             _check_destination_identity(plan)
             if moved:
-                backup.rename(plan.book_folder)
+                _rename_without_replacing(backup, plan.book_folder)
         except OSError as rollback_error:
             if moved:
                 raise OverwriteRecoveryNeeded(
@@ -363,6 +370,23 @@ def _publish_book(plan: TransferPlan, staged: Path) -> tuple[Path, os.stat_resul
                 pass
         raise
     return backup_root, backup_info
+
+
+def _rename_without_replacing(source: Path, destination: Path) -> None:
+    if sys.platform != "linux":
+        source.rename(destination)
+        return
+    # POSIX rename can silently replace an empty directory created by another program.
+    # Linux renameat2 lets publication and rollback fail safely instead.
+    rename = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+    if rename is None:
+        raise OSError("This Linux system does not support safe transfer publication.")
+    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    at_fdcwd, rename_noreplace = -100, 1
+    if rename(at_fdcwd, os.fsencode(source), at_fdcwd, os.fsencode(destination), rename_noreplace):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(destination))
 
 
 def _check_space_and_destination(plan: TransferPlan) -> None:
@@ -399,8 +423,8 @@ def copy_book(
     progress: Callable[[int], None] = lambda _bytes: None,
 ) -> Path:
     """Stage a book, then publish it, replacing an existing folder only if confirmed."""
-    if os.name != "nt":
-        raise OSError("Sending a book is currently supported on Windows.")
+    if not SEND_SUPPORTED:
+        raise OSError("Sending a book is supported on Windows and Linux.")
 
     if plan.existing_book is not None and not overwrite:
         raise FileExistsError(f"Confirm overwriting the existing book folder: {plan.book_folder}")
@@ -415,7 +439,7 @@ def copy_book(
         check_cancelled()
         _check_destination(plan)
         plan.destination.mkdir()
-        identity = _folder_identity(plan.destination)
+        identity = _folder_identity(plan.destination, mounted=plan.staging_parent_identity[2] is not None)
         if plan.destination.resolve(strict=True) != plan.destination or identity[::2] != plan.staging_parent_identity[::2]:
             raise DestinationUnavailable("The Other Books folder is no longer on the selected drive.")
         plan = replace(plan, destination_identity=identity)

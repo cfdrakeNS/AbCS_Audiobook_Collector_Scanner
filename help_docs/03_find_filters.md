@@ -186,7 +186,7 @@ To save the books currently shown to CSV or JSON, use **File → Export Library*
 | Alt+T | Toggle want to read filter |
 | Alt+W | Fetch web info (batch when two or more selected) |
 | Ctrl+L | Listen to focused book inside AbCS |
-| Ctrl+T | Send Book to Player (Windows) |
+| Ctrl+T | Send Book to Player (Windows and Linux) |
 | Ctrl+I | Import |
 | Ctrl+Shift+I | Import book list |
 | Ctrl+N | New book |

@@ -245,10 +245,10 @@ def test_unplug_during_copy_reports_recovery_instead_of_windows_error(tmp_path, 
     original_identity = player_transfer._folder_identity
     disconnected = False
 
-    def folder_identity(folder):
+    def folder_identity(folder, *, mounted=False):
         if disconnected:
             raise OSError(EINVAL, "Invalid argument")
-        return original_identity(folder)
+        return original_identity(folder, mounted=mounted)
 
     def unplug(_copied):
         nonlocal disconnected

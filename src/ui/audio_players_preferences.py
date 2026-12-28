@@ -20,7 +20,7 @@ from src.accessibility.style_helpers import (
 )
 from src.core.player_preferences import PlayerPreferences, SavedDestination, remember_android, remember_destination
 from src.core.player_transfer import PlayerProfile
-from src.core.player_volumes import WindowsVolume, discover_removable_volumes
+from src.core.player_volumes import MountedVolume, discover_removable_volumes
 from src.core.portable_devices import PortableDevice, discover_devices
 from src.ui.accessible_dialog import AccessibleDialog
 from src.ui.help_router import install_shift_f1_help
@@ -139,7 +139,7 @@ class _DestinationEditor(AccessibleDialog):
         self.profile.setMinimumContentsLength(30)
         self.profile.addItem("Select a player")
         profiles = list(PlayerProfile.selectable())
-        if destination and destination.profile is not PlayerProfile.FOLDER and destination.profile not in profiles:
+        if destination and destination.profile in (PlayerProfile.STRATUS_M, PlayerProfile.JOY_PLAYER):
             profiles.insert(0, destination.profile)
         for profile in profiles:
             self.profile.addItem(_profile_label(profile), profile)
@@ -151,7 +151,6 @@ class _DestinationEditor(AccessibleDialog):
 
         self.devices = QComboBox()
         self.devices.setAccessibleName("Destination drive")
-        self.devices.setAccessibleDescription("Select a removable drive by its name and drive letter.")
         self.devices.setStyleSheet(build_accessible_combo_box_style(height))
         self.devices.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.devices.setMinimumContentsLength(20)
@@ -252,7 +251,7 @@ class _DestinationEditor(AccessibleDialog):
         self.devices.setAccessibleName(name)
         self.devices.setAccessibleDescription(
             "Select the unlocked device connected in USB File Transfer mode."
-            if android else "Select a removable drive by its name and drive letter."
+            if android else "Select a removable drive by its name and location."
         )
         try:
             devices = discover_devices() if android else discover_removable_volumes()
@@ -290,7 +289,7 @@ class _DestinationEditor(AccessibleDialog):
             self._set_folder(volume.root, expected=volume)
         self._update_destination_controls()
 
-    def _set_folder(self, folder: Path, *, expected: WindowsVolume) -> None:
+    def _set_folder(self, folder: Path, *, expected: MountedVolume) -> None:
         try:
             destination = remember_destination("", self.profile.currentData(), folder)
             if (

@@ -30,6 +30,7 @@ _OBJECT = "ef6b490d-5cd8-437a-affc-da8b60ee4a3c"
 _NAME = _key(_OBJECT, 4)
 _FILENAME = _key(_OBJECT, 12)
 _PARENT = _key(_OBJECT, 3)
+_PERSISTENT_ID = _key(_OBJECT, 5)
 _FORMAT = _key(_OBJECT, 6)
 _TYPE = _key(_OBJECT, 7)
 _SIZE = _key(_OBJECT, 11)
@@ -209,6 +210,7 @@ class DeviceObject:
     name: str
     folder: bool
     size: int | None
+    persistent_id: str = ""
 
 
 class _Storage:
@@ -254,6 +256,7 @@ class _Storage:
                     item, _text(values, _FILENAME) or _text(values, _NAME),
                     _matches_guid(values, _TYPE, _FOLDER),
                     _number(values, _SIZE, wide=True, optional=True),
+                    _text(values, _PERSISTENT_ID),
                 ))
         return children
 

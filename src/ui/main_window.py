@@ -5,7 +5,6 @@ Primary interface for browsing and managing audiobook collection.
 
 import csv
 import hashlib
-import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -37,6 +36,7 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
     QMenu,
 )
+from src.core.player_volumes import SEND_SUPPORTED
 from src.ui.license_dialogue import LicenseDialog
 from PySide6.QtCore import (
     Qt,
@@ -1717,11 +1717,11 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self.export_library_action)
 
         self.send_book_action = QAction("&Send Book to Player…", self)
-        if sys.platform == "win32":
+        if SEND_SUPPORTED:
             self.send_book_action.setShortcut(QKeySequence("Ctrl+T"))
         self.send_book_action.triggered.connect(self.on_send_book_clicked)
         self.send_book_action.setEnabled(False)
-        self.send_book_action.setVisible(sys.platform == "win32")
+        self.send_book_action.setVisible(SEND_SUPPORTED)
         file_menu.addAction(self.send_book_action)
 
         file_menu.addSeparator()
@@ -6018,7 +6018,7 @@ class MainWindow(QMainWindow):
                 ("Alt+/", "Read status bar"),
                 ("F1", "Show keyboard shortcuts"),
             ]
-            if sys.platform == "win32":
+            if SEND_SUPPORTED:
                 shortcuts.append(("Ctrl+T", "Send Book to Player (File menu)"))
         # Centralize Alt+/ visibility and order
         from src.accessibility.shortcut_helpers import (

@@ -4,7 +4,6 @@ Form for viewing and editing individual book information.
 """
 
 import re
-import sys
 from src.database import (
     DatabaseManager,
     Book,
@@ -102,6 +101,7 @@ from PySide6.QtGui import (
 )
 from datetime import datetime
 from typing import List, Dict, Any
+from src.core.player_volumes import SEND_SUPPORTED
 from src.ui.accessible_dialog import AccessibleDialog
 
 class SingleLineDateEdit(QDateEdit):
@@ -1528,7 +1528,7 @@ class BookDetailsWindow(AccessibleDialog):
         self.send_book_button.setDefault(False)
         self.send_book_button.setAutoDefault(False)
         self.send_book_button.clicked.connect(self.on_send_book)
-        self.send_book_button.setVisible(sys.platform == "win32")
+        self.send_book_button.setVisible(SEND_SUPPORTED)
         button_layout.addWidget(self.send_book_button)
 
         layout.addLayout(button_layout)
@@ -2030,7 +2030,7 @@ class BookDetailsWindow(AccessibleDialog):
         self.preview_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
         self.preview_shortcut.activated.connect(self.on_preview)
 
-        if sys.platform == "win32":
+        if SEND_SUPPORTED:
             self.send_book_shortcut = QShortcut(QKeySequence("Ctrl+T"), self)
             self.send_book_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
             self.send_book_shortcut.setEnabled(False)
@@ -2682,7 +2682,7 @@ class BookDetailsWindow(AccessibleDialog):
             ]
         )
         rows.extend((f"Alt+{key}", desc) for key, desc in alt_rows.items())
-        if sys.platform == "win32":
+        if SEND_SUPPORTED:
             rows.append(("Ctrl+T", "Send Book to Player"))
         rows.extend(
             [
@@ -3844,7 +3844,7 @@ class BookDetailsWindow(AccessibleDialog):
         )
         self.preview_button.setVisible(not in_edit)
         self.preview_button.setEnabled(available or can_browse)
-        self.send_book_button.setVisible(sys.platform == "win32" and not in_edit)
+        self.send_book_button.setVisible(SEND_SUPPORTED and not in_edit)
         self.send_book_button.setEnabled(not in_edit and bool(getattr(self.book, "book_id", None)))
         if hasattr(self, "send_book_shortcut"):
             self.send_book_shortcut.setEnabled(self.send_book_button.isEnabled())

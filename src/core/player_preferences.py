@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src.core.player_transfer import PlayerProfile
-from src.core.player_volumes import WindowsVolume, volume_for_folder
+from src.core.player_volumes import MountedVolume, volume_for_folder
 from src.core.portable_devices import PortableDevice
 
 SETTING = "audio_players/destinations"
@@ -109,8 +109,8 @@ def remember_destination(name: str, profile: PlayerProfile, folder: Path) -> Sav
 
 
 def resolve_saved_destination(
-    saved: SavedDestination, removable_volumes: tuple[WindowsVolume, ...]
-) -> tuple[Path, WindowsVolume] | None:
+    saved: SavedDestination, removable_volumes: tuple[MountedVolume, ...]
+) -> tuple[Path, MountedVolume] | None:
     """Resolve the current path only when one writable volume matches."""
     if not saved.volume_serial:
         return None

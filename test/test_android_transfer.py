@@ -1,11 +1,12 @@
 from contextlib import contextmanager
 from dataclasses import replace
+from itertools import count
 
 import pytest
 from PySide6.QtWidgets import QPushButton
 
 from src.core import android_transfer, player_preferences
-from src.core.player_transfer import PlayerProfile
+from src.core.player_transfer import OverwriteRecoveryNeeded, PlayerProfile
 from src.core.portable_devices import DeviceObject, PortableDevice
 from src.ui import audio_players_preferences, send_book_dialog
 from src.ui.preferences_window import PreferencesWindow
@@ -15,6 +16,7 @@ class PhoneStorage:
     def __init__(self):
         self.entries = {"storage": []}
         self.files = {}
+        self.folder_ids = count()
 
     def internal_storage(self):
         return "storage", 1_000_000
@@ -23,7 +25,7 @@ class PhoneStorage:
         return self.entries[parent]
 
     def create_folder(self, parent, name):
-        identifier = f"folder-{len(self.entries)}"
+        identifier = f"folder-{next(self.folder_ids)}"
         self.entries[parent].append(DeviceObject(identifier, name, True, None))
         self.entries[identifier] = []
         return identifier
@@ -113,5 +115,95 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
     assert [(item.name, storage.files[item.identifier]) for item in storage.children(book.identifier)] == [
         ("001 - 01.mp3", b"opening"), ("002 - 02.mp3", b"ending"),
     ]
-    with pytest.raises(FileExistsError):
-        android_transfer.prepare_android_transfer(source, "Test book", phone)
+    (source / "01.mp3").write_bytes(b"new opening")
+
+    def open_replacement_dialog():
+        replacement = send_book_dialog.SendBookDialog(
+            source, "Test book", owner, preferences=saved, confirm_saved_destination=True,
+        )
+        qtbot.addWidget(replacement)
+        replacement.show()
+        replacement.activateWindow()
+        qtbot.waitUntil(replacement.close_button.hasFocus)
+        assert replacement.close_button.text() == "No"
+        assert replacement.send_button.text() == "Yes"
+        return replacement
+
+    replacement = open_replacement_dialog()
+    replacement.close_button.click()
+    assert storage.children(shelf.identifier) == [book]
+    assert storage.files[storage.children(book.identifier)[0].identifier] == b"opening"
+
+    replacement = open_replacement_dialog()
+    replacement.send_button.click()
+    qtbot.waitUntil(lambda: replacement.status.text().startswith("Book transferred to Galaxy S23."))
+    replaced, = storage.children(shelf.identifier)
+    assert replaced.name == "Test book"
+    assert storage.files[storage.children(replaced.identifier)[0].identifier] == b"new opening"
+
+
+@pytest.mark.parametrize("failure", ["disconnect", "publish", "disconnect at publication"])
+def test_android_replacement_keeps_previous_copy_on_failure(tmp_path, monkeypatch, failure):
+    phone = PortableDevice("Galaxy S23", "test-android-usb")
+    storage = PhoneStorage()
+    shelf = storage.create_folder("storage", "Audiobooks")
+    previous = storage.create_folder(shelf, "Test book")
+    storage.entries[previous].append(DeviceObject("old", "001 - track.mp3", False, 3))
+    storage.files["old"] = b"old"
+    source = tmp_path / "track.mp3"
+    source.write_bytes(b"replacement")
+
+    @contextmanager
+    def open_phone(_identifier, *, write=False):
+        yield storage
+
+    monkeypatch.setattr(android_transfer, "open_device", open_phone)
+    plan = android_transfer.prepare_android_transfer(source, "Test book", phone)
+    with pytest.raises(FileExistsError, match="Confirm replacing"):
+        android_transfer.copy_to_android(plan, cancelled=lambda: False, progress=lambda _count: None)
+
+    rename = storage.rename
+    connected = True
+
+    def fail_rename(identifier, name):
+        nonlocal connected
+        if identifier != previous and name == "Test book":
+            if failure == "disconnect at publication":
+                connected = False
+            raise OSError("Could not publish the replacement")
+        rename(identifier, name)
+
+    children = storage.children
+    write_track = storage.write_track
+    def disconnect(*args):
+        nonlocal connected
+        write_track(*args)
+        connected = False
+        raise OSError("Cable disconnected")
+
+    def list_children(parent):
+        if not connected:
+            raise OSError("Cable disconnected")
+        return children(parent)
+
+    if failure == "disconnect":
+        monkeypatch.setattr(storage, "write_track", disconnect)
+    else:
+        monkeypatch.setattr(storage, "rename", fail_rename)
+    monkeypatch.setattr(storage, "children", list_children)
+
+    expected_error = OverwriteRecoveryNeeded if failure == "disconnect at publication" else OSError
+    with pytest.raises(expected_error, match="Cable disconnected|Could not publish|The replacement stopped"):
+        android_transfer.copy_to_android(plan, overwrite=True, cancelled=lambda: False, progress=lambda _count: None)
+
+    connected = True
+    books = storage.children(shelf)
+    if failure == "disconnect at publication":
+        backup, = [book for book in books if book.name.startswith("AbCS previous ")]
+        assert backup.identifier == previous
+        assert storage.files[storage.children(previous)[0].identifier] == b"old"
+        assert any(book.name.startswith("AbCS transfer ") for book in books)
+        return
+    assert [(book.identifier, book.name) for book in books if book.name == "Test book"] == [(previous, "Test book")]
+    assert storage.files[storage.children(previous)[0].identifier] == b"old"
+    assert not any(book.name.startswith("AbCS previous ") for book in books)

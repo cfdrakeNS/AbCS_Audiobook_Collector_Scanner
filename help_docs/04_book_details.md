@@ -105,7 +105,7 @@ A read date you confirmed with **Yes** stays saved even if you then press **Esca
 | Alt+D | Delete book |
 | Alt+W | Get web info |
 | Ctrl+L | Listen to audiobook |
-| Ctrl+T | Send Book to Player (Windows) |
+| Ctrl+T | Send Book to Player (Windows and Linux) |
 | Page Up | Previous book |
 | Page Down | Next book |
 | Escape | Close |

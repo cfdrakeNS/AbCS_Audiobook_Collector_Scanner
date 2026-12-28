@@ -18,7 +18,7 @@ Preferences controls how AbCS looks and how **import** behaves: theme, zoom, def
 
 ## Window layout
 
-- **Tabs:** Display Settings, Import Settings, Fallback & Auto Correct, Validation Rules, and Audio Players (Windows).
+- **Tabs:** Display Settings, Import Settings, Fallback & Auto Correct, Validation Rules, and Audio Players (Windows and Linux).
 - Each tab starts with a short instruction line, then its settings. At high zoom, the tab area scrolls.
 - **Footer:** status bar, then the **Restore Defaults** and **Save** buttons.
 
@@ -72,7 +72,7 @@ Help has its own zoom, set at the top of the Help window. See [Help overview](01
 - Saved preferences are kept across restarts.
 - Import and display use the new values from the next action.
 
-## Audio Players (Alt+A, Windows)
+## Audio Players (Alt+A, Windows and Linux)
 
 Choose **Set up player** or **Change player**. The **Player and transfer mode** list shows the player and its connection together, for example **Victor Reader Stratus M — USB flash drive**. Select the destination drive. The generic **USB flash drive** and **SD card** options follow the named players.
 
@@ -95,7 +95,7 @@ Send uses the player selected here. If the saved device is missing, reconnect it
 | Alt+B | Browse for default import directory |
 | Alt+F | Fallback & Auto Correct tab |
 | Alt+V | Validation Rules tab |
-| Alt+A | Audio Players tab (Windows) |
+| Alt+A | Audio Players tab (Windows and Linux) |
 | Alt+R | Restore Defaults |
 | Ctrl+S | Save |
 | Ctrl+Tab / Ctrl+Shift+Tab | Move between tabs |
