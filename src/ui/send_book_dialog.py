@@ -267,16 +267,27 @@ class SendBookDialog(AccessibleDialog):
         return super().eventFilter(source, event)
 
     def _show_shortcuts(self) -> None:
-        if self._direct:
-            rows = [("Alt+S", "Transfer the book")]
-        elif self._saved_only:
-            rows = [("Alt+R", "Retry the saved device")]
-        else:
-            shortcuts = shortcuts_for_context(ShortcutContext.SEND_BOOK_DIALOG)
-            rows = [
-                (f"Alt+{key}", description) for key, (description, control) in shortcuts.items()
-                if control != "browse_button" or self._allow_browse
-            ]
+        shortcuts = shortcuts_for_context(ShortcutContext.SEND_BOOK_DIALOG)
+        controls = {
+            "destinations": self.destinations,
+            "browse_button": self.browse_button,
+            "refresh_button": self.refresh_button,
+            "send_button": self.send_button,
+        }
+        descriptions = {}
+        if self._pending_plan is not None:
+            descriptions["send_button"] = (
+                "Choose Yes to replace the existing copy"
+                if self._pending_plan.existing_book is not None else "Transfer the book"
+            )
+        if self.refresh_button.text() == "Retry":
+            descriptions["refresh_button"] = "Retry the saved device"
+        rows = [
+            (f"Alt+{key}", descriptions.get(control, description))
+            for key, (description, control) in shortcuts.items()
+            if controls[control].isVisible() and controls[control].isEnabled()
+        ]
+        if self.destinations.isVisible() and self.destinations.isEnabled():
             rows.append(("Alt+Down", "Open the destination list"))
         exec_f1_shortcuts_dialog(
             self, "Keyboard Shortcuts - Send Book to Player",

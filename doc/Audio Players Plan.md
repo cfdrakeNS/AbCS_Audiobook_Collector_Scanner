@@ -9,9 +9,11 @@ AbCS 3.3 offers transfer routes that AbCS can complete through native OS or devi
 | 1. Validate Windows transfer | Send one saved, unprotected MP3 audiobook at a time to a writable USB stick or SD card. Use the player and transfer method selected in Preferences. | Windows copy and JAWS workflow verified. |
 | 2. Verify and extend removable media | Verify playback on the HumanWare Victor Reader Stream 3 via SD card. Evaluate SensePlayer via microSD, Victor Reader Stratus4 M and Stratus12 M via SD or USB media, APH Joy Player via removable media, and NLS Digital Advanced Player 2 via USB drive. | Windows copy verified for Stream 3 and all four additional profiles. The additional profiles passed the saved-audiobook test on real FAT32 USB media. Physical player playback is pending. |
 | 3. Direct USB | Verify the Stream 3 direct USB route and evaluate SensePlayer USB through MTP. Trial Windows Portable Devices (WPD) for the documented MTP connection, then verify transfer and playback on each supported model. | Manufacturer documentation reviewed. Physical trial pending. |
-| 4. Phone and local Wi-Fi transfer | Qualify only routes where AbCS can deliver directly to the destination. | Android USB passed the first Galaxy S23 hardware test. No qualifying iPhone, iPad, or local Wi-Fi route verified. |
+| 4. Android and local Wi-Fi transfer | Qualify only routes where AbCS can deliver directly to the destination. | Android USB passed the first Galaxy S23 hardware test. Direct local Wi-Fi remains unverified. |
 
 The APH original Book Port, Book Port Plus and Book Port DT remain legacy research. Bulk transfer, cloud delivery, DAISY packaging, protected content, format conversion, and bookmark or listening-position sync remain outside the 3.3 scope.
+
+iPhone and iPad transfer are outside the v3.3 scope. The available workflows required a separate sync, export, or import step.
 
 ## Player research
 
@@ -36,16 +38,13 @@ This research summarizes manufacturer-documented workflows. The progress section
 
 ## Phone transfer eligibility
 
-LocalSend, iTunes or Apple Devices sync, and ZIP or folder handoffs through Files or a browser are manual workflows. AbCS has no BookPlayer ZIP export or phone profile for these workflows. A destination app used for playback is fine if AbCS can deliver the book directly without a separate send, sync or import step.
+AbCS delivers the book directly to the playback destination. A separate transfer utility or a manual export and import falls outside this workflow.
 
 **Android phones and tablets.** Android's built-in USB File Transfer mode is a candidate for the Windows Portable Devices (WPD) work. Unlock the device, connect it with a USB data cable, and select **File Transfer** on the device. For the trial, confirm that WPD sees the device and its storage, then have AbCS write an ordered MP3 book directly to a folder the chosen playback app discovers. Verify accessible setup, one library entry per book, track order, offline playback and resume without a manual import. An Android phone or tablet can be the first WPD test device if one becomes available before the dedicated players. [Android USB File Transfer](https://support.google.com/android/answer/9064445)
 
-**iPhone and iPad.** Revisit these when a native interface can support direct delivery from AbCS to the chosen playback destination.
-
 ### Direct local Wi-Fi investigation
 
-- **BookPlayer.** The documented network route is downloading from Audiobookshelf or Jellyfin inside BookPlayer. The upstream request for a local upload interface remains open. No direct AbCS push into the BookPlayer library was verified. [BookPlayer import methods](https://github.com/TortugaPower/BookPlayer#import) · [Local upload request](https://github.com/TortugaPower/BookPlayer/issues/362)
-- **Other playback destinations.** VLC for iOS documents a built-in Wi-Fi receiver that writes into VLC's own library. This is a candidate only for someone who uses VLC as the playback app. It does not deliver into BookPlayer or Apple Books. [VLC Wi-Fi upload](https://docs.videolan.me/vlc-user/ios/3.X/en/gettingstarted/media_synchronization.html)
+- **Scope.** Evaluate direct delivery to Android or a dedicated reader when a compatible receiver is identified.
 - **First in-app test once a route qualifies.** Save the receiver in Preferences, send one small multi-track MP3 book with **Ctrl+T**, and check that the destination is named and the book appears automatically for offline playback in order. Turn the receiver off and check that Send reports the saved destination unavailable and offers **Retry**. The user should be able to complete the transfer without opening a browser, exchanging a link, or importing files separately.
 
 ## Reuse AbCS playback eligibility
@@ -97,12 +96,14 @@ Run AbCS from the checkout with `py -m src.main`. The user tested in AbCS throug
 1. **Stream 3 SD playback.** Deferred until the user's friends can run the SD card test below. Record firmware, filesystem, recognition, single-file and multi-track playback, track order and resume. Continue with other 3.3 work while this check is pending.
 2. **Additional players on removable media.** Windows transfer validation is complete for DA2, Stratus M, SensePlayer and Joy Player. Two saved audiobooks passed on a real FAT32 USB stick, and the user accepted the result. The SensePlayer run validated its folder layout on USB media. For each physical player, record model, firmware and media. Verify recognition, track order and resume where supported. For Joy Player, check whether it finds MP3s in a book folder. Adjust the trial layout if hardware testing calls for it.
 3. **Next development item — direct USB.** HumanWare documents MTP for Stream 3 USB, and SELVAS documents MTP for SensePlayer USB Data Mode. The Windows inventory on the development PC showed removable media and neither player. At the hardware trial, connect each player and confirm its WPD name and exposed storage. Start with read-only discovery of internal storage and any inserted card. Then trial copying one small MP3 book through WPD, confirm where it appears on the player, and verify playback. Check keyboard and JAWS selection, replacement, and unplug and retry behavior before advertising either route. [Stream 3 user guide](https://www.humanware.com/wp-content/uploads/2024/11/Victor-Reader-Stream-User-Guide.html) · [SensePlayer EZ user manual, USB transfer](https://selvasblv.com/wp-content/uploads/2025/04/SensePlayer-EZ-User-Manual-V2.2-rev-04_01_2025.pdf#page=25)
-4. **Phone and local Wi-Fi.** The tester reported a successful Android USB trial on his Windows PC and Galaxy S23. The phone appeared under the generic Android option in Preferences. Android overwrite and USB disconnect recovery during a transfer remain to be tested. No qualifying iPhone, iPad or local Wi-Fi route has been verified.
+4. **Android and local Wi-Fi.** The tester reported a successful Android USB trial on his Windows PC and Galaxy S23. The phone appeared under the generic Android option in Preferences. Schedule Android overwrite and USB disconnect recovery for when the tester is available. Direct local Wi-Fi remains unverified.
 5. **Release verification.** The user ran the full pre-merge suite on Windows and reported **1,255 passed in 77.98 seconds**. Help matches F1 for **Ctrl+T** in the main window and Book Details and **Alt+A** in Preferences. The Windows installer file rules include the standalone Send topic. Coverage includes Unicode names, overlong paths, and simultaneous sends. AbCS volume discovery listed two connected exFAT drives at the same time. Rerun the suite before merge if subsequent changes are made.
 
 Windows-side card check: the mounted exFAT SDXC card at `F:\` contained seven multi-track MP3 book folders under `$VROtherBooks`. Each folder had consecutive track prefixes in filename order. A physical Stream 3 was unavailable for playback verification. The owner test still needs to cover a single-file book as well as a multi-track book.
 
 The full suite passed after two test corrections. The Listen test's simulated player now implements `stop()`. The Preferences test checks every actual tab for a focusable description and verifies tabbing to the Audio Players setup button on Windows.
+
+The closing accessibility and Help audit passed 370 focused tests. It checked the shared dialog and control styles, initial focus, Escape behavior, status readback, the centralized Alt actions, **Ctrl+T** in both entry points, **Alt+A** in Preferences, and **Shift+F1** routing. Send's F1 list now reflects the actions available on the current screen. The standalone Help distinguishes Android's first-copy workflow from removable-media replacement. Existing JAWS retests covered Windows send, replacement, and reconnect. Android and dedicated-player accessibility still need their remaining hardware checks.
 
 ### Two-drive and reconnect check
 

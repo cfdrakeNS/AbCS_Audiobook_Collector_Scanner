@@ -4,9 +4,9 @@ On Windows, use **Send Book to Player** to copy a saved MP3 audiobook to the dev
 
 ## Set up the player
 
-1. Connect the USB drive or mount the SD card on your PC.
+1. Connect the USB drive, mount the SD card, or connect the unlocked Android device in USB File Transfer mode.
 2. Open **Preferences > Audio Players** and choose **Set up player**. If you already have a destination, choose **Change player**.
-3. Select the player and transfer mode, then choose the destination drive by label and letter.
+3. Select the player and transfer mode, then choose the destination. Removable drives are listed by label and letter. Android devices are listed by name.
 4. Save Preferences. AbCS uses this setup for each transfer until you change it.
 
 ## Send a book
@@ -19,7 +19,7 @@ If the saved device is missing, connect the named device or insert its card. Onc
 
 ## Replace or cancel a transfer
 
-- If the book already exists at the destination, choose **Yes** to replace it. **No** has initial focus. Choose **No** or press **Escape** to keep the existing copy.
+- On a USB drive or SD card, if the book already exists, choose **Yes** to replace it. **No** has initial focus. Choose **No** or press **Escape** to keep the existing copy.
 - During copying, press **Escape** to pause and open the cancellation prompt. Choose **Yes** to cancel. Choose **No** or press **Escape** in that prompt to resume.
 
 ## Player-specific setup
@@ -36,6 +36,7 @@ If the saved device is missing, connect the named device or insert its card. Onc
 | --- | --- |
 | Ctrl+T | Open Send from the main window or Book Details |
 | Alt+R | Retry when the saved device is missing |
+| Alt+S | Start copying from the transfer confirmation |
 | Alt+/ | Read the current status or transfer progress |
 | Escape | Close the dialog or ask to cancel an active transfer |
 | F1 | Show the shortcuts available in the dialog |

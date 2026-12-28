@@ -63,6 +63,8 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
     monkeypatch.setattr(android_transfer, "open_device", open_phone)
     monkeypatch.setattr(audio_players_preferences, "discover_devices", lambda: tuple(mounted))
     monkeypatch.setattr(send_book_dialog, "discover_devices", lambda: tuple(mounted))
+    shortcut_rows = []
+    monkeypatch.setattr(send_book_dialog, "exec_f1_shortcuts_dialog", lambda _owner, _title, rows: shortcut_rows.append(dict(rows)))
     owner = PreferencesWindow(ui_scaler, theme_manager)
     qtbot.addWidget(owner)
     editor = audio_players_preferences._DestinationEditor(owner, None)
@@ -90,13 +92,21 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
     assert dialog.refresh_button.text() == "Retry"
     assert "Galaxy S23" in dialog.status.text()
     assert dialog.destinations.isHidden()
+    dialog._show_shortcuts()
+    assert shortcut_rows[-1]["Alt+R"] == "Retry the saved device"
+    assert "Alt+S" not in shortcut_rows[-1]
     mounted.append(phone)
     dialog.refresh_button.click()
     assert "Galaxy S23" in dialog.confirmation_text.text()
     assert "AbCS will create the Audiobooks folder" in dialog.confirmation_text.text()
     assert storage.entries == {"storage": []}
+    dialog._show_shortcuts()
+    assert shortcut_rows[-1]["Alt+S"] == "Transfer the book"
+    assert "Alt+R" not in shortcut_rows[-1]
     dialog.send_button.click()
     qtbot.waitUntil(lambda: dialog.status.text().startswith("Book transferred to Galaxy S23."))
+    dialog._show_shortcuts()
+    assert "Alt+S" not in shortcut_rows[-1]
     shelf, = storage.children("storage")
     book, = storage.children(shelf.identifier)
     assert (shelf.name, book.name) == ("Audiobooks", "Test book")

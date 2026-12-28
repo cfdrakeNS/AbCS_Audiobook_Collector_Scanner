@@ -1524,7 +1524,7 @@ class BookDetailsWindow(AccessibleDialog):
 
         self.send_book_button = QPushButton("Send Book to Player…")
         self.send_book_button.setAccessibleName("Send Book to Player")
-        self.send_book_button.setAccessibleDescription("Copy this saved MP3 audiobook to a drive or folder - Ctrl+T")
+        self.send_book_button.setAccessibleDescription("Copy this saved MP3 audiobook to the configured player - Ctrl+T")
         self.send_book_button.setDefault(False)
         self.send_book_button.setAutoDefault(False)
         self.send_book_button.clicked.connect(self.on_send_book)
@@ -1722,7 +1722,7 @@ class BookDetailsWindow(AccessibleDialog):
                     "Listen to this book inside AbCS",
                     "Listen to this book inside AbCS",
                 ),
-                self.send_book_button: "Copy this book to a drive or folder",
+                self.send_book_button: "Copy this book to the configured player",
             }
         )
         apply_status_bar_tooltip(self.status_bar, "")
