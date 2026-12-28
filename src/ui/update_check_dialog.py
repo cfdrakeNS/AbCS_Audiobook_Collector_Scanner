@@ -7,7 +7,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
     QLabel,
-    QLayout,
     QPushButton,
     QSizePolicy,
     QVBoxLayout,
@@ -38,7 +37,9 @@ class UpdateCheckDialog(AccessibleDialog):
             apply_decorative_action_icon,
             get_app_icon,
         )
-        from src.accessibility.style_helpers import build_modern_button_style
+        from src.accessibility.style_helpers import (
+            build_modern_button_style, configure_compact_dialog_layout,
+        )
 
         super().__init__(parent)
         self.scaler = scaler
@@ -71,10 +72,7 @@ class UpdateCheckDialog(AccessibleDialog):
         )
 
         layout = QVBoxLayout(self)
-        margin = scaler.get_scaled_size(12)
-        layout.setContentsMargins(margin, margin, margin, margin)
-        layout.setSpacing(scaler.get_scaled_size(8))
-        layout.setSizeConstraint(QLayout.SetFixedSize)
+        configure_compact_dialog_layout(layout, scaler)
 
         self._message_label = QLabel(self._message)
         message = self._message_label

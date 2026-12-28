@@ -8,7 +8,7 @@ import shutil
 import stat
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
@@ -18,16 +18,50 @@ from src.core.player_volumes import volume_for_folder
 
 
 class PlayerProfile(Enum):
-    FOLDER = "Choose folder"
-    STREAM_3_SD = "Victor Reader Stream 3 SD card"
+    STREAM_3_SD = ("Victor Reader Stream 3 SD card", "Victor Reader Stream 3", "SD card")
+    NLS_DA2_USB = ("NLS Digital Advanced Player 2 USB drive", "NLS Digital Advanced Player 2", "USB flash drive")
+    STRATUS_SD = ("Stratus M SD", "Victor Reader Stratus M", "SD card")
+    STRATUS_USB = ("Stratus M USB", "Victor Reader Stratus M", "USB flash drive")
+    SENSEPLAYER_MICROSD = ("SensePlayer microSD card", "SensePlayer", "microSD card")
+    JOY_SD = ("Joy Player SD", "APH Joy Player", "SD card")
+    JOY_USB = ("Joy Player USB", "APH Joy Player", "USB flash drive")
+    USB_STICK = ("USB flash drive", "USB flash drive", "USB flash drive")
+    SD_CARD = ("SD card", "SD card", "SD card")
+    FOLDER = ("Choose folder", "Choose folder", "Windows folder")
+
+    # Keep previously saved destinations usable. New entries specify SD or USB.
+    STRATUS_M = ("Victor Reader Stratus4 M or 12 M SD card or USB drive", "Victor Reader Stratus M", "Saved SD card or USB drive")
+    JOY_PLAYER = ("APH Joy Player SD card or USB drive", "APH Joy Player", "Saved SD card or USB drive")
+
+    def __new__(cls, value: str, player_name: str, method: str):
+        profile = object.__new__(cls)
+        profile._value_ = value
+        profile.player_name = player_name
+        profile.method = method
+        return profile
+
+    @property
+    def named_player(self) -> bool:
+        return self not in (PlayerProfile.USB_STICK, PlayerProfile.SD_CARD, PlayerProfile.FOLDER)
+
+    @property
+    def other_books(self) -> bool:
+        return self in (
+            PlayerProfile.STREAM_3_SD, PlayerProfile.STRATUS_SD,
+            PlayerProfile.STRATUS_USB, PlayerProfile.STRATUS_M,
+        )
+
+    @classmethod
+    def selectable(cls) -> tuple[PlayerProfile, ...]:
+        return tuple(profile for profile in cls if profile not in (cls.STRATUS_M, cls.JOY_PLAYER))
 
 
 class TransferCancelled(Exception):
     """The transfer was cancelled before publishing a book."""
 
 
-class MissingStreamBookshelf(ValueError):
-    """The selected card does not contain the Stream's Other Books folder."""
+class MissingOtherBooksShelf(ValueError):
+    """The selected media does not contain the player's Other Books folder."""
 
 
 class DestinationUnavailable(OSError):
@@ -57,7 +91,7 @@ class TransferTrack:
 @dataclass(frozen=True)
 class TransferPlan:
     destination: Path
-    destination_identity: tuple[int, int, int | None]
+    destination_identity: tuple[int, int, int | None] | None
     book_folder: Path
     tracks: tuple[TransferTrack, ...]
     staging_parent: Path
@@ -138,22 +172,34 @@ def prepare_transfer(
 
     staging_parent = destination
     staging_parent_identity = identity
-    if profile is PlayerProfile.STREAM_3_SD:
+    if profile.other_books:
         shelf = staging_parent / "$VROtherBooks"
-        try:
-            resolved_shelf = shelf.resolve(strict=True)
-            identity = _folder_identity(resolved_shelf)
-        except (FileNotFoundError, NotADirectoryError) as error:
-            raise MissingStreamBookshelf(
-                "The selected location has no $VROtherBooks folder.\n\n"
-                "Initialize the SD card in the Victor Reader Stream 3.\n\n"
-                "Reinsert the card in the PC's card reader and select the card's root folder."
-            ) from error
-        if resolved_shelf != shelf or (identity[0], identity[2]) != (
-            staging_parent_identity[0], staging_parent_identity[2]
-        ):
-            raise ValueError("Select an SD card with a local $VROtherBooks bookshelf.")
-        destination = resolved_shelf
+        if profile is PlayerProfile.STRATUS_USB and not os.path.lexists(shelf):
+            # Creating the bookshelf belongs to the confirmed transfer.
+            destination, identity = shelf, None
+        else:
+            try:
+                resolved_shelf = shelf.resolve(strict=True)
+                identity = _folder_identity(resolved_shelf)
+            except (FileNotFoundError, NotADirectoryError) as error:
+                if profile is PlayerProfile.STRATUS_M:
+                    instructions = (
+                        "Initialize SD media in the Stratus M. "
+                        "For a USB drive, edit this destination and select USB flash drive."
+                    )
+                elif profile is PlayerProfile.STRATUS_USB:
+                    instructions = "Choose a USB drive whose Other Books location is a folder."
+                else:
+                    instructions = f"Initialize the SD card in the {profile.player_name}."
+                raise MissingOtherBooksShelf(
+                    f"The selected location has no $VROtherBooks folder.\n\n{instructions}\n\n"
+                    "Reinsert the media and select its root in AbCS."
+                ) from error
+            if resolved_shelf != shelf or (identity[0], identity[2]) != (
+                staging_parent_identity[0], staging_parent_identity[2]
+            ):
+                raise ValueError("Select media with a local $VROtherBooks bookshelf.")
+            destination = resolved_shelf
 
     playlist = resolve_preview_playlist(str(source))
     if playlist.error:
@@ -163,7 +209,7 @@ def prepare_transfer(
             raise ValueError(f"Only MP3 books can be sent. Unsupported track: {path.name}")
 
     name = _safe_name(title, 100)
-    existing = _matching_book_folder(destination, name)
+    existing = _matching_book_folder(destination, name) if identity is not None else None
     book_folder = existing or destination / name
     existing_book = _book_folder_stat(existing) if existing is not None else None
     _check_book_path(book_folder, source)
@@ -191,7 +237,7 @@ def prepare_transfer(
     with tempfile.TemporaryDirectory(prefix=".abcs-check-", dir=staging_parent) as probe:
         with (Path(probe) / "write-test").open("xb") as handle:
             handle.write(b"\0")
-    if destination != staging_parent:
+    if identity is not None and destination != staging_parent:
         with tempfile.NamedTemporaryFile(prefix=".abcs-check-", suffix=".tmp", dir=destination) as probe:
             probe.write(b"\0")
     _check_destination(plan)
@@ -215,16 +261,21 @@ def _interrupted_destination(staging: Path) -> DestinationUnavailable:
 
 def _check_destination_identity(plan: TransferPlan) -> None:
     try:
-        identity = _folder_identity(plan.destination)
-        staging_identity = (
-            identity if plan.staging_parent == plan.destination else _folder_identity(plan.staging_parent)
+        staging_identity = _folder_identity(plan.staging_parent)
+        identity = (
+            _folder_identity(plan.destination)
+            if plan.destination_identity is not None and plan.destination != plan.staging_parent
+            else staging_identity
         )
     except OSError as error:
-        raise _destination_unavailable(plan.destination) from error
-    if identity != plan.destination_identity or staging_identity != plan.staging_parent_identity:
+        raise _destination_unavailable(plan.staging_parent) from error
+    if staging_identity != plan.staging_parent_identity or (
+        plan.destination_identity is not None and identity != plan.destination_identity
+    ):
         raise DestinationUnavailable(
             "The destination changed. Select the original drive or choose another destination and retry."
         )
+
 
 
 def _matching_book_folder(destination: Path, name: str) -> Path | None:
@@ -249,6 +300,10 @@ def _same_book_folder(info: os.stat_result, expected: os.stat_result) -> bool:
 
 def _check_destination(plan: TransferPlan) -> None:
     _check_destination_identity(plan)
+    if plan.destination_identity is None:
+        if os.path.lexists(plan.destination):
+            raise FileExistsError("The Other Books folder appeared. Review the transfer again.")
+        return
     existing = _matching_book_folder(plan.destination, plan.book_folder.name)
     if plan.existing_book is None:
         if existing is not None:
@@ -301,7 +356,7 @@ def _publish_book(plan: TransferPlan, staged: Path) -> tuple[Path, os.stat_resul
 
 def _check_space_and_destination(plan: TransferPlan) -> None:
     _check_destination(plan)
-    if shutil.disk_usage(plan.destination).free < plan.total_bytes:
+    if shutil.disk_usage(plan.staging_parent).free < plan.total_bytes:
         raise OSError("There is not enough free space for this book.")
 
 
@@ -325,6 +380,15 @@ def copy_book(
 
     check_cancelled()
     _check_space_and_destination(plan)
+    if plan.destination_identity is None:
+        check_cancelled()
+        _check_destination(plan)
+        plan.destination.mkdir()
+        identity = _folder_identity(plan.destination)
+        if plan.destination.resolve(strict=True) != plan.destination or identity[::2] != plan.staging_parent_identity[::2]:
+            raise DestinationUnavailable("The Other Books folder is no longer on the selected drive.")
+        plan = replace(plan, destination_identity=identity)
+        _check_destination(plan)
 
     try:
         staging = Path(tempfile.mkdtemp(prefix=".abcs-send-", dir=plan.staging_parent))

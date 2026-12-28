@@ -7,6 +7,7 @@ from PySide6.QtGui import QAction, QPalette, QPen
 from PySide6.QtWidgets import (
     QCalendarWidget,
     QHeaderView,
+    QLayout,
     QMessageBox,
     QTableView,
     QToolButton,
@@ -45,6 +46,15 @@ def build_accessible_checkbox_style(
             border: 1px solid palette(mid);
         }}
     """
+
+
+def configure_compact_dialog_layout(layout: QLayout, scaler=None) -> None:
+    """Use the shared spacing and content-sized geometry for small dialogs."""
+    scale = scaler.get_scaled_size if scaler is not None else int
+    margin = scale(12)
+    layout.setContentsMargins(margin, margin, margin, margin)
+    layout.setSpacing(scale(8))
+    layout.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
 
 
 def build_accessible_button_style(

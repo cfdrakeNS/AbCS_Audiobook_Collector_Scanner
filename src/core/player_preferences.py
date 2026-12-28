@@ -84,7 +84,8 @@ def remember_destination(name: str, profile: PlayerProfile, folder: Path) -> Sav
     volume = volume_for_folder(folder)
     if not folder.is_dir() or volume.read_only:
         raise ValueError("Choose a writable destination folder.")
-    name = name.strip() or volume.label.strip() or volume.root.drive or str(volume.root)
+    default_name = profile.player_name if profile.named_player else volume.label.strip() or volume.root.drive or str(volume.root)
+    name = name.strip() or default_name
     return SavedDestination(
         name, profile, volume.root, volume.serial, volume.filesystem,
         folder.relative_to(volume.root),

@@ -78,7 +78,7 @@ class PreferencesWindow(AccessibleDialog):
 
     TAB_DESCRIPTIONS = {
         TAB_AUDIO_PLAYERS: (
-            "Save and name player destinations. Select a player for Send Book to Player. "
+            "Set up the player and transfer mode used by Send Book to Player. "
             "Save Preferences to keep your changes."
         ),
         TAB_DISPLAY: (
@@ -398,7 +398,7 @@ class PreferencesWindow(AccessibleDialog):
             (self.TAB_IMPORT, self.import_dir_edit),
             (self.TAB_FALLBACK, self.author_fallback_checkbox),
             (self.TAB_VALIDATION, self.rules_section_text),
-            (self.TAB_AUDIO_PLAYERS, self.audio_players.destinations if self.audio_players else None),
+            (self.TAB_AUDIO_PLAYERS, self.audio_players.configure_button if self.audio_players else None),
         )
         for tab_index, first_widget in chains:
             desc = self._tab_description_labels.get(tab_index)

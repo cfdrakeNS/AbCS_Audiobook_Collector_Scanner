@@ -210,7 +210,7 @@ def test_fresh_install_import_checks_use_restore_defaults_values(isolated_qsetti
     assert rules["year_out_of_range"].enabled is True
 
 
-def test_audio_players_preferences_add_edit_default_and_forget(
+def test_audio_players_preferences_set_up_change_and_clear_one_player(
     tmp_path, ui_scaler, theme_manager, isolated_qsettings, qtbot, monkeypatch
 ):
     import sys
@@ -220,6 +220,7 @@ def test_audio_players_preferences_add_edit_default_and_forget(
 
     from src.core.player_preferences import load_player_preferences
     from src.core.player_transfer import PlayerProfile
+    from src.core.player_volumes import WindowsVolume
     from src.ui.audio_players_preferences import _DestinationEditor
 
     if sys.platform != "win32":
@@ -227,10 +228,9 @@ def test_audio_players_preferences_add_edit_default_and_forget(
 
     folder = tmp_path / "card"
     folder.mkdir()
-    monkeypatch.setattr(
-        "src.ui.audio_players_preferences.QFileDialog.getExistingDirectory",
-        lambda *args: str(folder),
-    )
+    volume = WindowsVolume(folder, "Test card", 42, "FAT32", False)
+    monkeypatch.setattr("src.ui.audio_players_preferences.discover_removable_volumes", lambda: (volume,))
+    monkeypatch.setattr("src.core.player_preferences.volume_for_folder", lambda path: volume)
 
     window = PreferencesWindow(ui_scaler, theme_manager)
     qtbot.addWidget(window)
@@ -240,18 +240,20 @@ def test_audio_players_preferences_add_edit_default_and_forget(
     qtbot.waitUntil(lambda: window.tab_widget.currentIndex() == window.TAB_AUDIO_PLAYERS)
     panel = window.audio_players
 
-    def edit(name, browse):
+    def choose(profile):
         modal = QApplication.activeModalWidget()
         assert isinstance(modal, _DestinationEditor)
-        modal.name.setText(name)
-        modal.profile.setCurrentIndex(modal.profile.findData(PlayerProfile.STREAM_3_SD))
-        if browse:
-            modal.browse.click()
+        modal.profile.setCurrentIndex(modal.profile.findData(profile))
+        assert modal.profile.currentData() is profile
+        assert not modal.browse.isVisible()
+        modal.devices.setCurrentIndex(1)
         next(b for b in modal.findChildren(QPushButton) if b.text() == "OK").click()
 
-    QTimer.singleShot(0, lambda: edit("My SD card", True))
-    panel.add_button.click()
-    assert panel.destinations.currentText() == "My SD card"
+    assert panel.configure_button.text() == "Set up player…"
+    assert not panel.clear_button.isEnabled()
+    QTimer.singleShot(0, lambda: choose(PlayerProfile.STREAM_3_SD))
+    panel.configure_button.click()
+    assert panel.details.text().startswith("Victor Reader Stream 3 — SD card")
     assert panel.preferences.default.last_folder == folder
     assert window._has_unsaved_changes()
     assert load_player_preferences(window.settings).default is None
@@ -262,23 +264,23 @@ def test_audio_players_preferences_add_edit_default_and_forget(
     reopened.show()
     reopened.tab_widget.setCurrentIndex(reopened.TAB_AUDIO_PLAYERS)
     panel = reopened.audio_players
-    assert panel.preferences.default.name == "My SD card"
+    assert panel.preferences.default.name == "Victor Reader Stream 3"
     assert panel.preferences.default.profile is PlayerProfile.STREAM_3_SD
-    assert panel.destinations.currentText() == "My SD card"
-    QTimer.singleShot(0, lambda: edit("Stream SD", False))
-    panel.edit_button.click()
-    assert panel.preferences.default.name == "Stream SD"
-    panel.destinations.setCurrentIndex(0)
-    assert panel.destinations.currentText() == "No player selected"
-    assert panel.preferences.default is None
+    assert panel.configure_button.text() == "Change player…"
+    QTimer.singleShot(0, lambda: choose(PlayerProfile.NLS_DA2_USB))
+    panel.configure_button.click()
+    assert panel.preferences.default.profile is PlayerProfile.NLS_DA2_USB
     assert len(panel.preferences.destinations) == 1
-    assert not panel.edit_button.isEnabled()
-    panel.destinations.setCurrentIndex(1)
-    assert panel.preferences.default.name == "Stream SD"
-    panel.forget_button.click()
-    assert panel.preferences.destinations == ()
     reopened.save_button.click()
-    assert load_player_preferences(reopened.settings).destinations == ()
+
+    final = PreferencesWindow(ui_scaler, theme_manager)
+    qtbot.addWidget(final)
+    assert final.audio_players.preferences.default.profile is PlayerProfile.NLS_DA2_USB
+    final.audio_players.clear_button.click()
+    assert final.audio_players.preferences.default is None
+    assert final.audio_players.details.text() == "No player configured."
+    final.save_button.click()
+    assert load_player_preferences(final.settings).destinations == ()
 
 
 def test_destination_editor_starts_with_player_then_device_and_uses_device_name(
@@ -287,7 +289,7 @@ def test_destination_editor_starts_with_player_then_device_and_uses_device_name(
     import sys
     import pytest
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QDialog, QPushButton
+    from PySide6.QtWidgets import QDialog, QLineEdit, QPushButton
 
     from src.core.player_volumes import WindowsVolume
     from src.ui.audio_players_preferences import _DestinationEditor
@@ -302,19 +304,30 @@ def test_destination_editor_starts_with_player_then_device_and_uses_device_name(
     monkeypatch.setattr("src.core.player_preferences.volume_for_folder", lambda path: volume)
     owner = PreferencesWindow(ui_scaler, theme_manager)
     qtbot.addWidget(owner)
-    editor = _DestinationEditor(owner, None, set())
+    editor = _DestinationEditor(owner, None)
     qtbot.addWidget(editor)
     editor.show()
     qtbot.waitUntil(editor.profile.hasFocus)
+    choices = [editor.profile.itemText(row) for row in range(editor.profile.count())]
+    assert choices[-3:] == ["USB flash drive", "SD card", "Choose folder"]
+    assert "Victor Reader Stratus M — SD card" in choices
+    assert "Victor Reader Stratus M — USB flash drive" in choices
+    editor.profile.setCurrentIndex(choices.index("Victor Reader Stratus M — USB flash drive"))
+    assert editor.profile.currentData().name == "STRATUS_USB"
+    editor.profile.setCurrentIndex(choices.index("Choose folder"))
+    assert editor.browse.isVisible()
+    assert not editor.devices.isVisible()
+    editor.profile.setCurrentIndex(choices.index("USB flash drive"))
     qtbot.keyClick(editor.profile, Qt.Key.Key_Tab)
     assert editor.devices.hasFocus()
-    assert editor.browse.text() == "Browse to device…"
-    assert editor.name.text() == ""
+    assert not editor.browse.isVisible()
+    assert not editor.findChildren(QLineEdit)
     editor.devices.setCurrentIndex(1)
     assert editor.folder.text() == str(tmp_path)
     qtbot.keyClick(editor.devices, Qt.Key.Key_Tab)
-    assert editor.browse.hasFocus()
-    next(button for button in editor.findChildren(QPushButton) if button.text() == "OK").click()
+    accept = next(button for button in editor.findChildren(QPushButton) if button.text() == "OK")
+    assert accept.hasFocus()
+    accept.click()
     assert editor.result() == QDialog.DialogCode.Accepted
     assert editor.destination.name == "CFD30gb"
     assert editor.destination.last_folder == tmp_path
