@@ -64,6 +64,66 @@ def test_prepare_rejects_mixed_formats_and_source_overlap(tmp_path):
 
 
 @requires_windows
+def test_copy_preserves_unicode_names(tmp_path):
+    source = tmp_path / "Épisode 東京.mp3"
+    source.write_bytes(b"audio")
+
+    result = copy_book(prepare_transfer(source, tmp_path, "Une enquête 東京"))
+
+    assert result == tmp_path / "Une enquête 東京"
+    assert (result / "001 - Épisode 東京.mp3").read_bytes() == b"audio"
+
+
+@requires_windows
+def test_prepare_rejects_long_output_before_creating_staging(tmp_path):
+    source = tmp_path / ("é" * 100 + ".mp3")
+    source.write_bytes(b"audio")
+    destination = tmp_path / ("d" * 45)
+    destination.mkdir()
+
+    with pytest.raises(ValueError, match="Choose a shorter destination path"):
+        prepare_transfer(source, destination, "東" * 100)
+
+    assert list(destination.iterdir()) == []
+
+
+@requires_windows
+@pytest.mark.parametrize("overwrite", [False, True], ids=["new book", "replacement"])
+def test_concurrent_copies_publish_only_one_complete_book(tmp_path, overwrite):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    destination = tmp_path / "player"
+    destination.mkdir()
+    book = destination / "Book"
+    if overwrite:
+        book.mkdir()
+        (book / "old.mp3").write_bytes(b"previous copy")
+    sources = [tmp_path / "first.mp3", tmp_path / "second.mp3"]
+    plans = []
+    for source in sources:
+        source.write_bytes(source.stem.encode())
+        plans.append(prepare_transfer(source, destination, "Book"))
+    both_staged = Barrier(2, timeout=10)
+
+    def send(plan):
+        try:
+            return copy_book(plan, overwrite=overwrite, progress=lambda _count: both_staged.wait())
+        except FileExistsError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(send, plans))
+
+    assert results.count(book) == 1
+    winner = sources[results.index(book)]
+    assert list(destination.iterdir()) == [book]
+    assert [(track.name, track.read_bytes()) for track in book.iterdir()] == [
+        (f"001 - {winner.name}", winner.read_bytes()),
+    ]
+
+
+@requires_windows
 def test_collision_preserves_existing_book(tmp_path):
     track = tmp_path / "source.mp3"
     track.write_bytes(b"source")
@@ -290,6 +350,32 @@ def test_overwrite_rejects_a_replaced_book_after_confirmation(tmp_path):
     with pytest.raises(FileExistsError, match="existing book folder changed"):
         copy_book(plan, overwrite=True)
     assert replacement.read_bytes() == b"other"
+
+
+@requires_windows
+def test_overwrite_retries_removing_empty_backup_folder(tmp_path, monkeypatch):
+    track = tmp_path / "source.mp3"
+    track.write_bytes(b"new")
+    existing = tmp_path / "Book"
+    existing.mkdir()
+    (existing / "old.mp3").write_bytes(b"old")
+    plan = prepare_transfer(track, tmp_path, "Book")
+    original_rmdir = Path.rmdir
+    attempts = []
+
+    def busy_once(path):
+        if path.name.startswith(".abcs-previous-"):
+            assert list(path.iterdir()) == []
+            attempts.append(path)
+            if len(attempts) == 1:
+                raise OSError(0, "Temporary sharing violation", str(path), 32)
+        return original_rmdir(path)
+
+    monkeypatch.setattr(Path, "rmdir", busy_once)
+    assert copy_book(plan, overwrite=True) == existing
+    assert len(attempts) == 2
+    assert (existing / "001 - source.mp3").read_bytes() == b"new"
+    assert sorted(tmp_path.iterdir()) == [existing, track]
 
 
 @requires_windows

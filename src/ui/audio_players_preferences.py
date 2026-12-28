@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QFileDialog, QFormLayout,
+    QComboBox, QDialog, QFormLayout,
     QHBoxLayout, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -18,14 +18,17 @@ from src.accessibility.style_helpers import (
     build_accessible_button_style,
     build_accessible_combo_box_style, configure_compact_dialog_layout, exec_styled_message_box,
 )
-from src.core.player_preferences import PlayerPreferences, SavedDestination, remember_destination
+from src.core.player_preferences import PlayerPreferences, SavedDestination, remember_android, remember_destination
 from src.core.player_transfer import PlayerProfile
 from src.core.player_volumes import WindowsVolume, discover_removable_volumes
+from src.core.portable_devices import PortableDevice, discover_devices
 from src.ui.accessible_dialog import AccessibleDialog
 from src.ui.help_router import install_shift_f1_help
 
 
 def _profile_label(profile: PlayerProfile) -> str:
+    if profile is PlayerProfile.FOLDER:
+        return "Saved folder"
     if profile.named_player:
         return f"{profile.player_name} — {profile.method}"
     return profile.player_name
@@ -76,6 +79,8 @@ class AudioPlayersPreferences(QWidget):
             f"{_profile_label(active.profile)}. Location: {active.last_folder}"
             if active else "No player configured."
         )
+        if active and active.profile is PlayerProfile.ANDROID_USB:
+            details = f"{active.name}. Location: Internal storage / Audiobooks"
         self.details.setText(details)
         self.configure_button.setAccessibleDescription(details)
 
@@ -134,11 +139,11 @@ class _DestinationEditor(AccessibleDialog):
         self.profile.setMinimumContentsLength(30)
         self.profile.addItem("Select a player")
         profiles = list(PlayerProfile.selectable())
-        if destination and destination.profile not in profiles:
+        if destination and destination.profile is not PlayerProfile.FOLDER and destination.profile not in profiles:
             profiles.insert(0, destination.profile)
         for profile in profiles:
             self.profile.addItem(_profile_label(profile), profile)
-        if destination:
+        if destination and destination.profile in profiles:
             self.profile.setCurrentIndex(self.profile.findData(destination.profile))
         profile_label = QLabel("Player and mode")
         profile_label.setBuddy(self.profile)
@@ -150,26 +155,9 @@ class _DestinationEditor(AccessibleDialog):
         self.devices.setStyleSheet(build_accessible_combo_box_style(height))
         self.devices.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.devices.setMinimumContentsLength(20)
-        try:
-            volumes = discover_removable_volumes()
-        except OSError:
-            volumes = ()
-        self.devices.addItem("Select a drive" if volumes else "No removable drives found")
-        initial_index = 0
-        for volume in volumes:
-            self.devices.addItem(volume.display_name, volume)
-            if destination and volume.root == destination.volume_root and volume.serial == destination.volume_serial:
-                initial_index = self.devices.count() - 1
-        self.devices.setCurrentIndex(initial_index)
         self.device_label = QLabel("Destination drive")
         self.device_label.setBuddy(self.devices)
         form.addRow(self.device_label, self.devices)
-
-        self.browse = QPushButton("Browse for folder…")
-        self.browse.setAccessibleName("Browse for folder")
-        self.browse.setAccessibleDescription("Choose a writable destination folder.")
-        self.browse.clicked.connect(self._browse)
-        form.addRow(self.browse)
 
         self.folder = QLabel(str(destination.last_folder) if destination else "Choose a destination.")
         self.folder.setTextFormat(Qt.TextFormat.PlainText)
@@ -189,12 +177,12 @@ class _DestinationEditor(AccessibleDialog):
         apply.setAccessibleName("OK")
         apply.setAccessibleDescription("Keep this destination in Preferences.")
         apply.clicked.connect(self._accept_destination)
-        for button in (self.browse, apply):
-            button.setAutoDefault(False)
-            button.setDefault(False)
-            button.setStyleSheet(build_accessible_button_style(height))
+        apply.setAutoDefault(False)
+        apply.setDefault(False)
+        apply.setStyleSheet(build_accessible_button_style(height))
         actions.addWidget(apply)
         layout.addLayout(actions)
+        self._load_devices()
         self._update_destination_controls()
         self.profile.currentIndexChanged.connect(self._profile_changed)
         self.devices.currentIndexChanged.connect(self._select_device)
@@ -202,8 +190,7 @@ class _DestinationEditor(AccessibleDialog):
         self._shortcuts = QShortcut(QKeySequence("F1"), self)
         self._shortcuts.activated.connect(self._show_shortcuts)
         self.setTabOrder(self.profile, self.devices)
-        self.setTabOrder(self.devices, self.browse)
-        self.setTabOrder(self.browse, apply)
+        self.setTabOrder(self.devices, apply)
 
     def _show_shortcuts(self) -> None:
         exec_f1_shortcuts_dialog(
@@ -241,14 +228,11 @@ class _DestinationEditor(AccessibleDialog):
 
     def _update_destination_controls(self) -> None:
         profile = self.profile.currentData()
-        use_folder = profile is PlayerProfile.FOLDER
-        use_drive = profile is not None and not use_folder
+        use_drive = profile is not None
         self.device_label.setVisible(use_drive)
         self.devices.setVisible(use_drive)
-        self.browse.setVisible(use_folder)
-        # Normal drive choices already show the location. Keep the full path
-        # visible for Browse and for older saved paths below a drive root.
-        show_location = use_folder or (
+        # Normal drive choices already show the location. Keep older saved paths visible.
+        show_location = (
             self.destination is not None
             and (self.destination.relative_folder.parts or self.devices.currentIndex() == 0)
         )
@@ -257,34 +241,65 @@ class _DestinationEditor(AccessibleDialog):
 
     def _profile_changed(self) -> None:
         self.destination = None
-        self.devices.setCurrentIndex(0)
         self.folder.setText("Choose a destination.")
+        self._load_devices()
         self._update_destination_controls()
+
+    def _load_devices(self) -> None:
+        android = self.profile.currentData() is PlayerProfile.ANDROID_USB
+        name = "Destination phone or tablet" if android else "Destination drive"
+        self.device_label.setText(name)
+        self.devices.setAccessibleName(name)
+        self.devices.setAccessibleDescription(
+            "Select the unlocked device connected in USB File Transfer mode."
+            if android else "Select a removable drive by its name and drive letter."
+        )
+        try:
+            devices = discover_devices() if android else discover_removable_volumes()
+        except OSError:
+            devices = ()
+        self.devices.blockSignals(True)
+        self.devices.clear()
+        if android:
+            self.devices.addItem("Select a device" if devices else "No USB file transfer device found")
+        else:
+            self.devices.addItem("Select a drive" if devices else "No removable drives found")
+        selected = 0
+        for device in devices:
+            if isinstance(device, PortableDevice):
+                self.devices.addItem(device.name, device)
+                matches = self.destination and self.destination.device_id == device.identifier
+            else:
+                self.devices.addItem(device.display_name, device)
+                matches = self.destination and (
+                    self.destination.volume_root == device.root and self.destination.volume_serial == device.serial
+                )
+            if matches:
+                selected = self.devices.count() - 1
+        self.devices.setCurrentIndex(selected)
+        self.devices.blockSignals(False)
 
     def _select_device(self) -> None:
         volume = self.devices.currentData()
         self.destination = None
         self.folder.setText("Choose a destination drive.")
-        if volume is not None:
+        if isinstance(volume, PortableDevice):
+            self.destination = remember_android(volume)
+            self.folder.setText("Internal storage / Audiobooks")
+        elif volume is not None:
             self._set_folder(volume.root, expected=volume)
         self._update_destination_controls()
 
-    def _browse(self) -> None:
-        start = str(self.destination.volume_root) if self.destination else ""
-        folder = QFileDialog.getExistingDirectory(self, "Choose a destination folder", start)
-        if folder:
-            self._set_folder(Path(folder))
-
-    def _set_folder(self, folder: Path, *, expected: WindowsVolume | None = None) -> None:
+    def _set_folder(self, folder: Path, *, expected: WindowsVolume) -> None:
         try:
             destination = remember_destination("", self.profile.currentData(), folder)
-            if expected and (
+            if (
                 destination.volume_root != expected.root or destination.volume_serial != expected.serial
             ):
                 raise OSError("The selected device changed. Reopen the editor and select it again.")
         except (OSError, ValueError) as error:
             self._warn(f"Could not select this destination. {error}")
-            (self.browse if self.profile.currentData() is PlayerProfile.FOLDER else self.devices).setFocus()
+            self.devices.setFocus()
             return
         self.destination = destination
         index = next(
@@ -297,7 +312,6 @@ class _DestinationEditor(AccessibleDialog):
         self.devices.setCurrentIndex(index)
         self.devices.blockSignals(False)
         self.folder.setText(str(destination.last_folder))
-        self.browse.setAccessibleDescription(f"Selected location: {destination.last_folder}")
         self._update_destination_controls()
 
     def _accept_destination(self) -> None:
@@ -307,11 +321,10 @@ class _DestinationEditor(AccessibleDialog):
             self.profile.setFocus()
             return
         if self.destination is None:
-            if profile is PlayerProfile.FOLDER:
-                self._warn("Browse to choose the destination folder.")
-                self.browse.setFocus()
+            if profile is PlayerProfile.ANDROID_USB:
+                self._warn("Select your phone or tablet. If it is missing, unlock it, enable USB File Transfer, and reopen this editor.")
             else:
                 self._warn("Select a destination drive. If it is missing, reconnect it and reopen this editor.")
-                self.devices.setFocus()
+            self.devices.setFocus()
             return
         self.accept()

@@ -224,6 +224,9 @@ def test_listen_plays_and_seeks_after_media_loads(
             self.plays.append("play")
             self.state = QMediaPlayer.PlaybackState.PlayingState
 
+        def stop(self):
+            self.state = QMediaPlayer.PlaybackState.StoppedState
+
         def setPosition(self, position):
             self.positions.append(position)
 

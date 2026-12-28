@@ -59,6 +59,7 @@ def test_discover_help_topics_uses_the_curated_app_order():
         "03_find_filters.md",
         "04_book_details.md",
         "26_listen_to_a_book.md",
+        "30_send_book_to_player.md",
         "07_web_metadata.md",
         "15_name_list.md",
         "06_collections.md",
@@ -102,6 +103,11 @@ def test_duplicate_mode_main_window_help():
 def test_preview_window_opens_listen_help():
     preview = type("PreviewWindow", (), {})()
     assert get_help_doc_filename(preview) == "26_listen_to_a_book.md"
+
+
+def test_send_book_dialog_opens_send_help():
+    dialog = type("SendBookDialog", (), {})()
+    assert get_help_doc_filename(dialog) == "30_send_book_to_player.md"
 
 
 def test_help_doc_override_on_progress_window():

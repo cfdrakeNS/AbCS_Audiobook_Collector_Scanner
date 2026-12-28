@@ -186,6 +186,7 @@ To save the books currently shown to CSV or JSON, use **File → Export Library*
 | Alt+T | Toggle want to read filter |
 | Alt+W | Fetch web info (batch when two or more selected) |
 | Ctrl+L | Listen to focused book inside AbCS |
+| Ctrl+T | Send Book to Player (Windows) |
 | Ctrl+I | Import |
 | Ctrl+Shift+I | Import book list |
 | Ctrl+N | New book |
@@ -237,5 +238,6 @@ Click a guide name, or press Enter on its line, to open it. You can also open th
 - One book at a time: [Book Details](04_book_details.md)
 - Several books at once: [Update](05_update.md)
 - Playing a book: [Listen to a book](26_listen_to_a_book.md)
+- Transferring a book: [Send Book to Player](30_send_book_to_player.md)
 - Saving the list to a file: [Export Library](25_export_library.md)
 - Words such as selection, focused book, and filter summary: [Glossary](27_glossary.md)

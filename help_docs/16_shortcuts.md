@@ -183,6 +183,7 @@ While books are selected, F1 lists only the shortcuts that still work.
 | Alt+V | Validation Rules tab |
 | Alt+R | Restore Defaults |
 | Ctrl+S | Save |
+| Alt+A | Audio Players tab (Windows) |
 | Ctrl+Tab / Ctrl+Shift+Tab | Move between tabs |
 | Tab/Shift+Tab | Move between controls in the current section |
 | Escape | Close (asks about unsaved changes). Escape on that message reverts and closes |

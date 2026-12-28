@@ -8,6 +8,7 @@ from pathlib import Path
 
 from src.core.player_transfer import PlayerProfile
 from src.core.player_volumes import WindowsVolume, volume_for_folder
+from src.core.portable_devices import PortableDevice
 
 SETTING = "audio_players/destinations"
 
@@ -20,6 +21,7 @@ class SavedDestination:
     volume_serial: int
     filesystem: str
     relative_folder: Path
+    device_id: str = ""
 
     @property
     def last_folder(self) -> Path:
@@ -43,12 +45,19 @@ def load_player_preferences(settings) -> PlayerPreferences:
         stored = json.loads(settings.value(SETTING, "{}", type=str))
         destinations = []
         for item in stored.get("destinations", ()):
+            profile = PlayerProfile[item["profile"]]
+            if profile is PlayerProfile.ANDROID_USB:
+                device_id = item["device_id"]
+                if not isinstance(device_id, str) or not device_id:
+                    return PlayerPreferences()
+                destinations.append(remember_android(PortableDevice(item["name"], device_id)))
+                continue
             root = Path(item["volume_root"])
             relative = Path(item["relative_folder"])
             if not root.is_absolute() or relative.anchor or ".." in relative.parts:
                 return PlayerPreferences()
             destinations.append(SavedDestination(
-                item["name"], PlayerProfile[item["profile"]], root,
+                item["name"], profile, root,
                 int(item["volume_serial"]), item["filesystem"], relative,
             ))
         default = stored.get("default_index")
@@ -73,10 +82,17 @@ def save_player_preferences(settings, preferences: PlayerPreferences) -> None:
                 "volume_serial": item.volume_serial,
                 "filesystem": item.filesystem,
                 "relative_folder": str(item.relative_folder),
+                "device_id": item.device_id,
             }
             for item in preferences.destinations
         ],
     }))
+
+
+def remember_android(device: PortableDevice) -> SavedDestination:
+    return SavedDestination(
+        device.name, PlayerProfile.ANDROID_USB, Path(), 0, "MTP", Path("Audiobooks"), device.identifier,
+    )
 
 
 def remember_destination(name: str, profile: PlayerProfile, folder: Path) -> SavedDestination:

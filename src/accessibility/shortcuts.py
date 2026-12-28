@@ -74,7 +74,7 @@ PREVIEW_WINDOW_SHORTCUTS = {
 SEND_BOOK_DIALOG_SHORTCUTS = {
     "D": ("Focus Destination", "destinations"),
     "B": ("Browse for a folder", "browse_button"),
-    "R": ("Refresh the drive list", "refresh_button"),
+    "R": ("Retry or refresh the drive list", "refresh_button"),
     "S": ("Review the transfer before sending", "send_button"),
 }
 

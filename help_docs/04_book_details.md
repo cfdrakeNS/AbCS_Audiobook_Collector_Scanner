@@ -105,6 +105,7 @@ A read date you confirmed with **Yes** stays saved even if you then press **Esca
 | Alt+D | Delete book |
 | Alt+W | Get web info |
 | Ctrl+L | Listen to audiobook |
+| Ctrl+T | Send Book to Player (Windows) |
 | Page Up | Previous book |
 | Page Down | Next book |
 | Escape | Close |
@@ -136,3 +137,4 @@ Click a guide name, or press Enter on its line, to open it. You can also open th
 - Several books at once: [Update](05_update.md)
 - Online plot lookup: [Web Metadata Fetch](07_web_metadata.md)
 - Playing the book: [Listen to a book](26_listen_to_a_book.md)
+- Transferring the book: [Send Book to Player](30_send_book_to_player.md)

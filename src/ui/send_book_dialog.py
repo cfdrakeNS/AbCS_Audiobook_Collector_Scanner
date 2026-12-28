@@ -39,6 +39,8 @@ from src.accessibility.style_helpers import (
 )
 from src.core.library_root import IMPORT_DEFAULT_DIRECTORY_KEY
 from src.core.player_preferences import PlayerPreferences, load_player_preferences, resolve_saved_destination
+from src.core.android_transfer import AndroidTransferPlan, copy_to_android, prepare_android_transfer
+from src.core.portable_devices import PortableDevice, discover_devices
 from src.core.player_transfer import (
     DestinationUnavailable,
     MissingOtherBooksShelf,
@@ -106,9 +108,10 @@ class SendBookDialog(AccessibleDialog):
         self._sent = False
         self._device_name = ""
         self._direct = False
-        self._pending_plan: TransferPlan | None = None
+        self._pending_plan: TransferPlan | AndroidTransferPlan | None = None
         self.opening_error: OSError | ValueError | None = None
         self._player = preferences.default
+        self._saved_only = confirm_saved_destination and self._player is not None
         self._profile = self._player.profile if self._player is not None else PlayerProfile.FOLDER
         self._allow_browse = self._profile is PlayerProfile.FOLDER
 
@@ -192,7 +195,7 @@ class SendBookDialog(AccessibleDialog):
         layout.addLayout(buttons)
 
         self.browse_button.clicked.connect(self._browse)
-        self.refresh_button.clicked.connect(self._refresh)
+        self.refresh_button.clicked.connect(self._retry_saved if self._saved_only else self._refresh)
         self.destinations.currentIndexChanged.connect(self._selection_changed)
         self.send_button.clicked.connect(self._send)
         self.close_button.clicked.connect(self.reject)
@@ -206,22 +209,25 @@ class SendBookDialog(AccessibleDialog):
         self.setTabOrder(self.refresh_button, self.send_button)
         self.setTabOrder(self.send_button, self.close_button)
         self._refresh(preselect_default=True)
-        if confirm_saved_destination and self.destinations.currentData() is not None:
+        if self._saved_only:
+            for control in (title_label, label, self.destinations, self.browse_button, self.send_button, self.close_button):
+                control.hide()
+            self.setAccessibleDescription("")
+        if self._saved_only and self.destinations.currentData() is not None:
             self._direct = True
             # Open on the finished confirmation, like Delete. A visible
             # preflight and a second focus event announce the owner in between.
             self._announce_focus_on_show = False
-            self.setAccessibleDescription("")
-            for control in (title_label, label, self.destinations, self.browse_button, self.refresh_button):
-                control.hide()
-            self.send_button.hide()
+            self.refresh_button.hide()
             try:
                 self._copy(self._prepare_plan(self.destinations.currentData()))
             except (OSError, ValueError) as error:
                 self.opening_error = error
 
         actions = {"send_button": self.send_button.click}
-        if not self._direct:
+        if self._saved_only:
+            actions["refresh_button"] = self.refresh_button.click
+        else:
             actions.update({
                 "destinations": self.destinations.setFocus,
                 "refresh_button": self.refresh_button.click,
@@ -235,7 +241,8 @@ class SendBookDialog(AccessibleDialog):
         if self._pending_plan is not None:
             QTimer.singleShot(0, self._focus_opening_confirmation)
         elif not self._direct:
-            QTimer.singleShot(0, self.destinations.setFocus)
+            target = self.refresh_button if self.refresh_button.text() == "Retry" else self.destinations
+            QTimer.singleShot(0, target.setFocus)
 
     def _focus_opening_confirmation(self) -> None:
         if not self.isVisible() or self._pending_plan is None:
@@ -262,6 +269,8 @@ class SendBookDialog(AccessibleDialog):
     def _show_shortcuts(self) -> None:
         if self._direct:
             rows = [("Alt+S", "Transfer the book")]
+        elif self._saved_only:
+            rows = [("Alt+R", "Retry the saved device")]
         else:
             shortcuts = shortcuts_for_context(ShortcutContext.SEND_BOOK_DIALOG)
             rows = [
@@ -295,6 +304,9 @@ class SendBookDialog(AccessibleDialog):
     def _refresh(self, *, preselect_default: bool = False) -> None:
         self.destinations.clear()
         self.destinations.addItem("Select a destination")
+        if self._profile is PlayerProfile.ANDROID_USB:
+            self._refresh_android()
+            return
         try:
             volumes = discover_removable_volumes()
         except OSError:
@@ -304,29 +316,86 @@ class SendBookDialog(AccessibleDialog):
 
         choose = "Choose a drive or use Browse." if self._allow_browse else "Choose the destination drive."
         resolved = resolve_saved_destination(self._player, volumes) if self._player else None
+        needs_retry = self._player is not None and resolved is None
+        refresh_label = "Retry" if needs_retry else "Refresh"
+        self.refresh_button.setText(refresh_label)
+        self.refresh_button.setAccessibleName(refresh_label)
+        self.refresh_button.setAccessibleDescription("Check for connected removable drives.")
         if resolved is not None:
             folder, volume = resolved
-            row = self.destinations.count()
-            self.destinations.addItem(
-                f"{self._profile.player_name if self._profile.named_player else self._player.name} ({folder})", (folder, volume.serial, volume.root)
+            selection = (folder, volume.serial, volume.root)
+            row = next(
+                (index for index in range(1, self.destinations.count())
+                 if self.destinations.itemData(index) == selection),
+                -1,
             )
+            if row < 0:
+                row = self.destinations.count()
+                self.destinations.addItem(f"Saved folder on {volume.display_name}: {folder}", selection)
             if preselect_default:
                 self.destinations.setCurrentIndex(row)
                 self._status("Saved destination selected. Review the current folder before sending.")
             else:
                 self._status(choose)
         elif self._player is not None:
-            self._status(
-                f"The saved destination is unavailable. {choose}"
-                if volumes or self._allow_browse
-                else "The saved destination is unavailable. Connect the drive and use Refresh."
-            )
+            name = self._profile.player_name if self._profile.named_player else self._player.name
+            name = name or self._profile.player_name
+            if self._profile.method in ("SD card", "microSD card"):
+                instruction = (
+                    f"Insert the {self._profile.method} for {name}."
+                    if self._profile.named_player else f"Insert the saved {self._profile.method} ({name})."
+                )
+            else:
+                instruction = f"Connect {name}."
+            self.refresh_button.setAccessibleDescription(instruction)
+            message = f"The saved destination is unavailable. {instruction} Then choose Retry."
+            if self._saved_only:
+                message = f"{message} Press Escape to cancel."
+            elif volumes or self._allow_browse:
+                message = f"{message} {choose}"
+            self._status(message)
         else:
             self._status(
                 "Choose a drive or use Browse." if volumes
                 else "No writable removable drives found. Use Browse or Refresh."
             )
         self._selection_changed()
+
+    def _refresh_android(self) -> None:
+        try:
+            devices = discover_devices()
+        except OSError:
+            devices = ()
+        for device in devices:
+            if device.identifier.casefold() == self._player.device_id.casefold():
+                self.destinations.addItem(device.name, device)
+                self.destinations.setCurrentIndex(1)
+                return
+        instruction = f"Connect {self._player.name}, unlock it, and enable USB File Transfer."
+        self.refresh_button.setText("Retry")
+        self.refresh_button.setAccessibleName("Retry")
+        self.refresh_button.setAccessibleDescription(instruction)
+        self._status(f"{instruction} Then choose Retry. Press Escape to cancel.")
+
+    def _retry_saved(self) -> None:
+        if self._direct or self._task is not None:
+            return
+        self._refresh(preselect_default=True)
+        selection = self.destinations.currentData()
+        if selection is None:
+            self._status(self.status.text(), read=True)
+            return
+        try:
+            plan = self._prepare_plan(selection)
+            self._direct = True
+            self._copy(plan)
+        except (OSError, ValueError) as error:
+            self._direct = False
+            self.refresh_button.setText("Retry")
+            self.refresh_button.setAccessibleName("Retry")
+            self._status(f"Could not prepare the transfer. {error} Press Escape to cancel.", read=True)
+        else:
+            self.refresh_button.hide()
 
     def _browse(self) -> None:
         if not self._allow_browse:
@@ -365,7 +434,7 @@ class SendBookDialog(AccessibleDialog):
         if self._direct:
             if self._pending_plan is not None:
                 self._start_copy(self._pending_plan)
-        else:
+        elif not self._saved_only:
             self._prepare()
 
     def _ask(self, title: str, text: str, *, overwrite: bool) -> bool:
@@ -397,7 +466,9 @@ class SendBookDialog(AccessibleDialog):
         self.progress.hide()
         self._start("Checking the book and destination. Press Escape to cancel.", prepare)
 
-    def _prepare_plan(self, selection: tuple[Path, int, Path]) -> TransferPlan:
+    def _prepare_plan(self, selection: tuple[Path, int, Path] | PortableDevice) -> TransferPlan | AndroidTransferPlan:
+        if isinstance(selection, PortableDevice):
+            return prepare_android_transfer(self.source, self.title, selection)
         folder, serial, _root = selection
         return prepare_transfer(
             self.source, folder, self.title, expected_volume_serial=serial, profile=self._profile,
@@ -421,7 +492,10 @@ class SendBookDialog(AccessibleDialog):
     def _set_progress(self, percent: int) -> None:
         self.progress.setValue(percent)
 
-    def _copy(self, plan: TransferPlan) -> None:
+    def _copy(self, plan: TransferPlan | AndroidTransferPlan) -> None:
+        if isinstance(plan, AndroidTransferPlan):
+            self._confirm_copy(plan, plan.device.name, plan.create_shelf)
+            return
         try:
             volume = volume_for_folder(plan.staging_parent)
             if volume.serial != plan.staging_parent_identity[2]:
@@ -436,11 +510,15 @@ class SendBookDialog(AccessibleDialog):
             self._status(message, read=True)
             return
 
-        overwrite = plan.existing_book is not None
-        self._device_name = (
+        device_name = (
             plan.profile.player_name if plan.profile.named_player
             else volume.label.strip() or str(volume.root)
         )
+        self._confirm_copy(plan, device_name, plan.destination_identity is None)
+
+    def _confirm_copy(self, plan: TransferPlan | AndroidTransferPlan, device_name: str, create_shelf: bool) -> None:
+        overwrite = plan.existing_book is not None
+        self._device_name = device_name
         count = len(plan.tracks)
         unit = "file" if count == 1 else "files"
         lines = [self.title]
@@ -453,7 +531,11 @@ class SendBookDialog(AccessibleDialog):
         text = "\n".join(lines)
         if overwrite:
             text += "\nYes replaces the existing copy. No keeps it."
-        if plan.destination_identity is None:
+        if isinstance(plan, AndroidTransferPlan):
+            text += "\nFolder: Internal storage / Audiobooks."
+            if create_shelf:
+                text += "\nAbCS will create the Audiobooks folder when you transfer."
+        elif create_shelf:
             text += "\nAbCS will create the Other Books folder when you transfer."
         text += "\nPress Escape to cancel."
 
@@ -488,7 +570,7 @@ class SendBookDialog(AccessibleDialog):
         else:
             self._status("Transfer canceled before copying.")
 
-    def _start_copy(self, plan: TransferPlan) -> None:
+    def _start_copy(self, plan: TransferPlan | AndroidTransferPlan) -> None:
         overwrite = plan.existing_book is not None
         self._pending_plan = None
         if self._direct:
@@ -513,6 +595,8 @@ class SendBookDialog(AccessibleDialog):
                     reported = percent
                     progress(percent)
 
+            if isinstance(plan, AndroidTransferPlan):
+                return copy_to_android(plan, cancelled=cancelled, progress=update)
             return copy_book(plan, overwrite=overwrite, cancelled=cancelled, progress=update)
 
         self.progress.setValue(0)
@@ -540,7 +624,9 @@ class SendBookDialog(AccessibleDialog):
             self.progress.setValue(100)
             self.progress.hide()
             message = f"Book transferred to {self._device_name}."
-            if self._profile is PlayerProfile.STREAM_3_SD:
+            if self._profile is PlayerProfile.ANDROID_USB:
+                message += " The book is in Internal storage / Audiobooks."
+            elif self._profile is PlayerProfile.STREAM_3_SD:
                 message += " Safely eject the SD card, insert it in your player, and open Other Books."
             elif self._profile is PlayerProfile.NLS_DA2_USB:
                 message += " Safely eject the USB drive, connect it to the DA2, and open Bookshelf."
@@ -553,7 +639,7 @@ class SendBookDialog(AccessibleDialog):
             else:
                 message += " Safely eject removable media before removing it."
             if isinstance(task.error, PublishedWithBackup):
-                message += f" If the previous copy is still at {task.error.backup}, you can remove it."
+                message += " AbCS could not finish cleaning up after the replacement."
             self._status(message, read=True)
         elif isinstance(task.error, TransferCancelled) or (task.cancelled.is_set() and task.error is None):
             self.progress.hide()

@@ -32,6 +32,7 @@ _HELP_TOPIC_ORDER = (
     "03_find_filters.md",
     "04_book_details.md",
     "26_listen_to_a_book.md",
+    "30_send_book_to_player.md",
     "07_web_metadata.md",
     "15_name_list.md",
     "06_collections.md",

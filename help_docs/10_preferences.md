@@ -74,11 +74,11 @@ Help has its own zoom, set at the top of the Help window. See [Help overview](01
 
 ## Audio Players (Alt+A, Windows)
 
-Choose **Set up player** or **Change player**. The **Player and transfer mode** list shows the player and its connection together, for example **Victor Reader Stratus M — USB flash drive**. Select the destination drive. Choose **Choose folder** to browse to a specific folder.
+Choose **Set up player** or **Change player**. The **Player and transfer mode** list shows the player and its connection together, for example **Victor Reader Stratus M — USB flash drive**. Select the destination drive. The generic **USB flash drive** and **SD card** options follow the named players.
 
 For a Victor Reader Stream 3 or Stratus M SD card, choose a card initialized in the player. For a Stratus M USB flash drive, AbCS can create the Other Books folder when you approve the transfer. Preferences shows the one player set up for Send. Choose **Clear player** to remove the active setup. Choose **Save** or press **Ctrl+S** to keep your changes.
 
-Send uses the player selected here. It preselects the saved folder when it can match the mounted volume. The transfer confirmation and completion message show the player or device name. If the saved location is unavailable, choose a drive for that transfer. **Browse** is available when using **Choose folder**.
+Send uses the player selected here. If the saved device is missing, reconnect it and choose **Retry** in the Send window. To use a different device, change the setup here and save Preferences. See [Send Book to Player](30_send_book_to_player.md) for transfer steps.
 
 ## Mouse, shortcuts, and accessibility
 

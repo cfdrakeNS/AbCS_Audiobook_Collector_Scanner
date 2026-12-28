@@ -24,7 +24,7 @@ def test_book_list_import_opens_with_collection_focus(qapp, temp_db, ui_scaler, 
 
 def test_preferences_tab_descriptions_are_tab_focusable(qapp, ui_scaler, theme_manager):
     window = PreferencesWindow(ui_scaler, theme_manager)
-    assert len(window._tab_description_labels) == 4
+    assert set(window._tab_description_labels) == set(range(window.tab_widget.count()))
     for label in window._tab_description_labels.values():
         assert isinstance(label, QLabel)
         assert label.focusPolicy() == Qt.TabFocus
@@ -51,6 +51,8 @@ def test_preferences_tab_from_blurb_reaches_first_control(qapp, ui_scaler, theme
         (PreferencesWindow.TAB_FALLBACK, window.author_fallback_checkbox),
         (PreferencesWindow.TAB_VALIDATION, window.rules_section_text),
     )
+    if window.audio_players is not None:
+        cases += ((PreferencesWindow.TAB_AUDIO_PLAYERS, window.audio_players.configure_button),)
     for tab_index, expected in cases:
         window.tab_widget.setCurrentIndex(tab_index)
         window._focus_tab_description(tab_index)

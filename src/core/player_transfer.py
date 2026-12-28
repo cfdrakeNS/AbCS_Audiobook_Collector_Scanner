@@ -7,29 +7,34 @@ import re
 import shutil
 import stat
 import tempfile
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
+from threading import Lock
 
 from src.core.audio_launcher import resolve_preview_playlist
 from src.core.library_root import resolve_book_location
 from src.core.player_volumes import volume_for_folder
 
 
+_publish_lock = Lock()
+
+
 class PlayerProfile(Enum):
     STREAM_3_SD = ("Victor Reader Stream 3 SD card", "Victor Reader Stream 3", "SD card")
-    NLS_DA2_USB = ("NLS Digital Advanced Player 2 USB drive", "NLS Digital Advanced Player 2", "USB flash drive")
     STRATUS_SD = ("Stratus M SD", "Victor Reader Stratus M", "SD card")
     STRATUS_USB = ("Stratus M USB", "Victor Reader Stratus M", "USB flash drive")
+    NLS_DA2_USB = ("NLS Digital Advanced Player 2 USB drive", "NLS Digital Advanced Player 2", "USB flash drive")
     SENSEPLAYER_MICROSD = ("SensePlayer microSD card", "SensePlayer", "microSD card")
     JOY_SD = ("Joy Player SD", "APH Joy Player", "SD card")
     JOY_USB = ("Joy Player USB", "APH Joy Player", "USB flash drive")
+    ANDROID_USB = ("Android phone or tablet USB", "Android phone or tablet", "USB")
     USB_STICK = ("USB flash drive", "USB flash drive", "USB flash drive")
     SD_CARD = ("SD card", "SD card", "SD card")
-    FOLDER = ("Choose folder", "Choose folder", "Windows folder")
-
     # Keep previously saved destinations usable. New entries specify SD or USB.
+    FOLDER = ("Choose folder", "Choose folder", "Windows folder")
     STRATUS_M = ("Victor Reader Stratus4 M or 12 M SD card or USB drive", "Victor Reader Stratus M", "Saved SD card or USB drive")
     JOY_PLAYER = ("APH Joy Player SD card or USB drive", "APH Joy Player", "Saved SD card or USB drive")
 
@@ -53,7 +58,7 @@ class PlayerProfile(Enum):
 
     @classmethod
     def selectable(cls) -> tuple[PlayerProfile, ...]:
-        return tuple(profile for profile in cls if profile not in (cls.STRATUS_M, cls.JOY_PLAYER))
+        return tuple(profile for profile in cls if profile not in (cls.FOLDER, cls.STRATUS_M, cls.JOY_PLAYER))
 
 
 class TransferCancelled(Exception):
@@ -78,7 +83,7 @@ class PublishedWithBackup(OSError):
     def __init__(self, path: Path, backup: Path):
         self.path = path
         self.backup = backup
-        super().__init__(f"Book copied to {path}. If the previous copy is still at {backup}, you can remove it.")
+        super().__init__(f"Book copied to {path}. Cleanup could not be completed at {backup}.")
 
 
 @dataclass(frozen=True)
@@ -150,6 +155,29 @@ def _check_length(path: Path) -> None:
         raise ValueError(f"Choose a shorter destination path. This path is too long: {path}")
 
 
+def prepare_tracks(source: Path) -> tuple[TransferTrack, ...]:
+    playlist = resolve_preview_playlist(str(source))
+    if playlist.error:
+        raise ValueError(playlist.error)
+    for path in playlist.files:
+        if path.suffix.lower() != ".mp3":
+            raise ValueError(f"Only MP3 books can be sent. Unsupported track: {path.name}")
+
+    width = max(3, len(str(len(playlist.files))))
+    tracks = []
+    for index, path in enumerate(playlist.files, 1):
+        with path.open("rb") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError(f"This track is not a regular file: {path}")
+        # 4 GiB minus one byte is the FAT32 limit for removable media.
+        if info.st_size >= 2**32:
+            raise ValueError(f"This track exceeds the removable-media size limit: {path.name}")
+        name = f"{index:0{width}d} - {_safe_name(path.stem, 100)}.mp3"
+        tracks.append(TransferTrack(path, name, info.st_size))
+    return tuple(tracks)
+
+
 def prepare_transfer(
     source: Path,
     destination: Path,
@@ -201,35 +229,18 @@ def prepare_transfer(
                 raise ValueError("Select media with a local $VROtherBooks bookshelf.")
             destination = resolved_shelf
 
-    playlist = resolve_preview_playlist(str(source))
-    if playlist.error:
-        raise ValueError(playlist.error)
-    for path in playlist.files:
-        if path.suffix.lower() != ".mp3":
-            raise ValueError(f"Only MP3 books can be sent. Unsupported track: {path.name}")
-
     name = _safe_name(title, 100)
     existing = _matching_book_folder(destination, name) if identity is not None else None
     book_folder = existing or destination / name
     existing_book = _book_folder_stat(existing) if existing is not None else None
     _check_book_path(book_folder, source)
-    width = max(3, len(str(len(playlist.files))))
-    tracks = []
-    for index, path in enumerate(playlist.files, 1):
-        with path.open("rb") as handle:
-            info = os.fstat(handle.fileno())
-            if not stat.S_ISREG(info.st_mode):
-                raise ValueError(f"This track is not a regular file: {path}")
-        # 4 GiB minus one byte is the FAT32 limit for removable media.
-        if info.st_size >= 2**32:
-            raise ValueError(f"This track exceeds the removable-media size limit: {path.name}")
-        name = f"{index:0{width}d} - {_safe_name(path.stem, 100)}.mp3"
-        _check_length(book_folder / name)
-        _check_length(staging_parent / (".abcs-send-" + "0" * 8) / name)
-        tracks.append(TransferTrack(path, name, info.st_size))
+    tracks = prepare_tracks(source)
+    for track in tracks:
+        _check_length(book_folder / track.name)
+        _check_length(staging_parent / (".abcs-send-" + "0" * 8) / track.name)
 
     plan = TransferPlan(
-        destination, identity, book_folder, tuple(tracks),
+        destination, identity, book_folder, tracks,
         staging_parent, staging_parent_identity, profile, existing_book,
     )
     _check_space_and_destination(plan)
@@ -360,6 +371,26 @@ def _check_space_and_destination(plan: TransferPlan) -> None:
         raise OSError("There is not enough free space for this book.")
 
 
+def _remove_empty_backup_folder(plan: TransferPlan, folder: Path) -> None:
+    """Allow Windows to release temporary handles after deleting the old book."""
+    identity = _book_folder_stat(folder)
+    for delay in (0, 0.05, 0.15, 0.3):
+        if delay:
+            time.sleep(delay)
+        _check_destination_identity(plan)
+        try:
+            if not os.path.samestat(_book_folder_stat(folder), identity):
+                raise OSError("The cleanup folder changed.")
+            folder.rmdir()
+            return
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            # Access denied, sharing violation or a directory still marked as nonempty.
+            if getattr(error, "winerror", None) not in (5, 32, 145) or delay == 0.3:
+                raise
+
+
 def copy_book(
     plan: TransferPlan,
     *,
@@ -419,8 +450,11 @@ def copy_book(
         actual = {path.name: path.stat().st_size for path in staging.iterdir()}
         if actual != {track.name: track.size for track in plan.tracks}:
             raise OSError("The copied files did not match the expected names and sizes.")
-        check_cancelled()
-        backup_result = _publish_book(plan, staging)
+        # Keep the final destination check and rename together across Send workers.
+        # Copying and verifying the tracks can still run concurrently.
+        with _publish_lock:
+            check_cancelled()
+            backup_result = _publish_book(plan, staging)
     except OverwriteRecoveryNeeded:
         # A disconnected drive may still contain both copies. Keep them for recovery.
         raise
@@ -452,7 +486,7 @@ def copy_book(
             if not _same_book_folder(_book_folder_stat(backup), backup_info):
                 raise OSError("The previous book backup changed.")
             shutil.rmtree(backup)
-            backup_root.rmdir()
+            _remove_empty_backup_folder(plan, backup_root)
         except OSError as error:
             raise PublishedWithBackup(plan.book_folder, backup) from error
     return plan.book_folder

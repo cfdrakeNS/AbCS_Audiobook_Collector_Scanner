@@ -27,6 +27,7 @@ WINDOW_HELP_MAP: dict[str, str] = {
     "ImportDetailWindow": "12_import_detail.md",
     "BookDetailsWindow": "04_book_details.md",
     "PreviewWindow": "26_listen_to_a_book.md",
+    "SendBookDialog": "30_send_book_to_player.md",
     "UpdateWindow": "05_update.md",
     "CollectionWindow": "06_collections.md",
     "WebMetadataWindow": "07_web_metadata.md",

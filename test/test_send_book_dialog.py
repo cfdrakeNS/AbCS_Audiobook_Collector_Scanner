@@ -408,6 +408,70 @@ def test_saved_default_requires_matching_volume(tmp_path, qtbot, monkeypatch, mo
         assert "saved destination is unavailable" in dialog.status.text()
 
 
+@pytest.mark.parametrize("profile_name, instruction", [
+    ("SD_CARD", "Insert the saved SD card (SDXC)."),
+    ("STREAM_3_SD", "Insert the SD card for Victor Reader Stream 3."),
+    ("NLS_DA2_USB", "Connect NLS Digital Advanced Player 2."),
+    ("USB_STICK", "Connect SDXC."),
+])
+def test_retry_confirms_only_the_saved_device_after_it_reconnects(
+    tmp_path, qtbot, monkeypatch, profile_name, instruction,
+):
+    from src.core import player_preferences
+    from src.core.player_preferences import PlayerPreferences, SavedDestination
+    from src.core.player_transfer import PlayerProfile
+    from src.core.player_volumes import WindowsVolume, volume_for_folder as actual_volume_for_folder
+
+    card_root = tmp_path / "card"
+    card_root.mkdir()
+    card = WindowsVolume(card_root, "SDXC", actual_volume_for_folder(card_root).serial, "exFAT", False)
+    stick = WindowsVolume(tmp_path / "stick", "USB stick", 25, "exFAT", False)
+    mounted = [stick]
+
+    def volume_for_folder(path):
+        for volume in mounted:
+            if path == volume.root:
+                return volume
+        raise OSError("Drive unavailable")
+
+    (card.root / "$VROtherBooks").mkdir()
+    stick.root.mkdir()
+    source = tmp_path / "book.mp3"
+    source.write_bytes(b"track")
+    monkeypatch.setattr(player_preferences, "volume_for_folder", volume_for_folder)
+    monkeypatch.setattr(send_book_dialog, "discover_removable_volumes", lambda: tuple(mounted))
+    saved = SavedDestination(card.label, PlayerProfile[profile_name], card.root, card.serial, card.filesystem, Path())
+    dialog = send_book_dialog.SendBookDialog(
+        source, "Book", preferences=PlayerPreferences((saved,), 0),
+        confirm_saved_destination=True,
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert dialog.send_button.isHidden()
+    assert dialog.destinations.isHidden()
+    assert dialog.browse_button.isHidden()
+    assert dialog.close_button.isHidden()
+    assert dialog.refresh_button.accessibleName() == "Retry"
+    assert instruction in dialog.status.text()
+    assert dialog.refresh_button.accessibleDescription() == instruction
+    assert "Press Escape to cancel" in dialog.status.text()
+    assert "Choose a drive" not in dialog.status.text()
+
+    dialog.refresh_button.click()
+    assert dialog.refresh_button.isVisible()
+    assert dialog.send_button.isHidden()
+
+    mounted.insert(0, card)
+    dialog.refresh_button.click()
+
+    assert dialog.refresh_button.isHidden()
+    assert dialog.destinations.isHidden()
+    assert dialog.send_button.isVisible()
+    assert dialog.send_button.text() == "Transfer"
+    assert dialog._pending_plan.staging_parent == card.root
+    assert list(stick.root.iterdir()) == []
+
+
 def test_send_without_selected_player_explains_preferences(main_window, monkeypatch):
     from src.database.models import Book
 

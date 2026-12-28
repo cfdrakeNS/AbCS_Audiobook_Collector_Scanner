@@ -245,7 +245,7 @@ def test_audio_players_preferences_set_up_change_and_clear_one_player(
         assert isinstance(modal, _DestinationEditor)
         modal.profile.setCurrentIndex(modal.profile.findData(profile))
         assert modal.profile.currentData() is profile
-        assert not modal.browse.isVisible()
+        assert modal.devices.isVisible()
         modal.devices.setCurrentIndex(1)
         next(b for b in modal.findChildren(QPushButton) if b.text() == "OK").click()
 
@@ -309,18 +309,24 @@ def test_destination_editor_starts_with_player_then_device_and_uses_device_name(
     editor.show()
     qtbot.waitUntil(editor.profile.hasFocus)
     choices = [editor.profile.itemText(row) for row in range(editor.profile.count())]
-    assert choices[-3:] == ["USB flash drive", "SD card", "Choose folder"]
-    assert "Victor Reader Stratus M — SD card" in choices
-    assert "Victor Reader Stratus M — USB flash drive" in choices
+    assert choices == [
+        "Select a player",
+        "Victor Reader Stream 3 — SD card",
+        "Victor Reader Stratus M — SD card",
+        "Victor Reader Stratus M — USB flash drive",
+        "NLS Digital Advanced Player 2 — USB flash drive",
+        "SensePlayer — microSD card",
+        "APH Joy Player — SD card",
+        "APH Joy Player — USB flash drive",
+        "Android phone or tablet — USB",
+        "USB flash drive",
+        "SD card",
+    ]
     editor.profile.setCurrentIndex(choices.index("Victor Reader Stratus M — USB flash drive"))
     assert editor.profile.currentData().name == "STRATUS_USB"
-    editor.profile.setCurrentIndex(choices.index("Choose folder"))
-    assert editor.browse.isVisible()
-    assert not editor.devices.isVisible()
     editor.profile.setCurrentIndex(choices.index("USB flash drive"))
     qtbot.keyClick(editor.profile, Qt.Key.Key_Tab)
     assert editor.devices.hasFocus()
-    assert not editor.browse.isVisible()
     assert not editor.findChildren(QLineEdit)
     editor.devices.setCurrentIndex(1)
     assert editor.folder.text() == str(tmp_path)

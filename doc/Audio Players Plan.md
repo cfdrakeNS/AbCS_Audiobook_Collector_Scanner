@@ -6,10 +6,10 @@ AbCS 3.3 offers transfer routes that AbCS can complete through native OS or devi
 
 | Phase | AbCS 3.3 scope | Status |
 | --- | --- | --- |
-| 1. Validate Windows transfer | Send one saved, unprotected MP3 audiobook at a time to a writable USB stick, SD card or folder. Use the player and transfer method selected in Preferences. Offer Browse for the generic Choose folder profile. | Windows copy and JAWS workflow verified. |
+| 1. Validate Windows transfer | Send one saved, unprotected MP3 audiobook at a time to a writable USB stick or SD card. Use the player and transfer method selected in Preferences. | Windows copy and JAWS workflow verified. |
 | 2. Verify and extend removable media | Verify playback on the HumanWare Victor Reader Stream 3 via SD card. Evaluate SensePlayer via microSD, Victor Reader Stratus4 M and Stratus12 M via SD or USB media, APH Joy Player via removable media, and NLS Digital Advanced Player 2 via USB drive. | Windows copy verified for Stream 3 and all four additional profiles. The additional profiles passed the saved-audiobook test on real FAT32 USB media. Physical player playback is pending. |
 | 3. Direct USB | Verify the Stream 3 direct USB route and evaluate SensePlayer USB through MTP. Trial Windows Portable Devices (WPD) for the documented MTP connection, then verify transfer and playback on each supported model. | Manufacturer documentation reviewed. Physical trial pending. |
-| 4. Phone and local Wi-Fi transfer | Qualify only routes where AbCS can deliver directly to the destination. | No qualifying iPhone or iPad route verified. Manual workflows are out of scope. |
+| 4. Phone and local Wi-Fi transfer | Qualify only routes where AbCS can deliver directly to the destination. | Android USB passed the first Galaxy S23 hardware test. No qualifying iPhone, iPad, or local Wi-Fi route verified. |
 
 The APH original Book Port, Book Port Plus and Book Port DT remain legacy research. Bulk transfer, cloud delivery, DAISY packaging, protected content, format conversion, and bookmark or listening-position sync remain outside the 3.3 scope.
 
@@ -38,7 +38,15 @@ This research summarizes manufacturer-documented workflows. The progress section
 
 LocalSend, iTunes or Apple Devices sync, and ZIP or folder handoffs through Files or a browser are manual workflows. AbCS has no BookPlayer ZIP export or phone profile for these workflows. A destination app used for playback is fine if AbCS can deliver the book directly without a separate send, sync or import step.
 
-Revisit iPhone, iPad or Android only when a native interface can support a direct AbCS transfer. Verify accessible setup, one library entry per book, track order, offline playback and resume on the device before adding a profile.
+**Android phones and tablets.** Android's built-in USB File Transfer mode is a candidate for the Windows Portable Devices (WPD) work. Unlock the device, connect it with a USB data cable, and select **File Transfer** on the device. For the trial, confirm that WPD sees the device and its storage, then have AbCS write an ordered MP3 book directly to a folder the chosen playback app discovers. Verify accessible setup, one library entry per book, track order, offline playback and resume without a manual import. An Android phone or tablet can be the first WPD test device if one becomes available before the dedicated players. [Android USB File Transfer](https://support.google.com/android/answer/9064445)
+
+**iPhone and iPad.** Revisit these when a native interface can support direct delivery from AbCS to the chosen playback destination.
+
+### Direct local Wi-Fi investigation
+
+- **BookPlayer.** The documented network route is downloading from Audiobookshelf or Jellyfin inside BookPlayer. The upstream request for a local upload interface remains open. No direct AbCS push into the BookPlayer library was verified. [BookPlayer import methods](https://github.com/TortugaPower/BookPlayer#import) · [Local upload request](https://github.com/TortugaPower/BookPlayer/issues/362)
+- **Other playback destinations.** VLC for iOS documents a built-in Wi-Fi receiver that writes into VLC's own library. This is a candidate only for someone who uses VLC as the playback app. It does not deliver into BookPlayer or Apple Books. [VLC Wi-Fi upload](https://docs.videolan.me/vlc-user/ios/3.X/en/gettingstarted/media_synchronization.html)
+- **First in-app test once a route qualifies.** Save the receiver in Preferences, send one small multi-track MP3 book with **Ctrl+T**, and check that the destination is named and the book appears automatically for offline playback in order. Turn the receiver off and check that Send reports the saved destination unavailable and offers **Retry**. The user should be able to complete the transfer without opening a browser, exchanging a link, or importing files separately.
 
 ## Reuse AbCS playback eligibility
 
@@ -50,7 +58,7 @@ Revisit iPhone, iPad or Android only when a native interface can support a direc
 ## Accessible workflow
 
 1. Add **File > Send Book to Player…** for the focused result and offer the same command in Book Details. Use **Ctrl+T** in both windows and list it in F1. Ctrl+L opens Listen. Honor existing selection and edit guards. Provide actionable status for a missing path, inaccessible media or unsupported format.
-2. Select a player in **Preferences > Audio Players** and save Preferences before opening Send. Offer the Stream 3, DA2, Stratus M, SensePlayer, Joy Player, and generic **Choose folder** profiles there. When the saved volume and folder match, Send prepares the complete confirmation before showing it. The opening has no intermediate status and starts on Transfer or No. If the saved destination is unavailable, offer drive selection and Refresh. Browse is available for Choose folder. For Stream, expect an SD card initialized in the player.
+2. Select a player in **Preferences > Audio Players** and save Preferences before opening Send. Offer Stream 3, Stratus M, DA2, SensePlayer, Joy Player, and generic USB flash drive and SD card profiles there. When the saved volume and folder match, Send prepares the complete confirmation before showing it. The opening has no intermediate status and starts on Transfer or No. If the saved destination is unavailable, name the player or media and offer only Retry, with Escape to close. When the same device reconnects, Retry opens its transfer confirmation. Choose a different device in Preferences. For Stream, expect an SD card initialized in the player.
 3. Use one short confirmation with the title, author, and device on separate lines, followed by the file count and size in MB. Provide one **Transfer** button for new copies and **Yes** and **No** for overwrites. Include a visible **Press Escape to cancel** instruction. Focus **Transfer** for a new copy and **No** for an overwrite. Keep the copy responsive. During the transfer, Escape pauses copying at the next safe checkpoint and opens a Yes/No cancellation prompt with No selected. No or Escape resumes copying. Announce meaningful progress and results without announcing every file.
 4. On success, disable Send, focus Close, and announce the reader model or generic drive name. For the Stream 3, tell the user to safely eject the card, insert it in the player and open **Other Books**. On failure, state what happened and what the user can do next. Restore focus to the originating control or book. Document the workflow in Help using AbCS controls and shortcuts.
 
@@ -58,9 +66,9 @@ Revisit iPhone, iPad or Android only when a native interface can support a direc
 
 Bundle model rules with AbCS, beginning with the Stream 3 bookshelf path, MP3 allowlist and ordering rules. Use the selected profile to generate the destination folder and file layout.
 
-The **Audio Players** tab shows one active setup. Choose **Set up player** or **Change player**, pick a combined player and transfer mode such as **Victor Reader Stratus M — USB flash drive**, and select the destination drive. List named readers first, followed by **USB flash drive**, **SD card**, and **Choose folder**. Show Windows labels and drive letters when picking a drive. Use reader model names in Preferences and transfer messages. Send uses the active setup after Preferences are saved. **Clear player** removes the active setup. Previously stored inactive entries are retained for compatibility.
+The **Audio Players** tab shows one active setup. Choose **Set up player** or **Change player**, pick a combined player and transfer mode such as **Victor Reader Stratus M — USB flash drive**, and select the destination drive. List Stream 3, Stratus M, DA2, SensePlayer, and Joy Player in that order, with each model's media options together. Follow these with **USB flash drive** and **SD card**. Existing folder setups remain usable. New setups choose a removable drive. Show Windows labels and drive letters when picking a drive. Use reader model names in Preferences and transfer messages. Send uses the active setup after Preferences are saved. **Clear player** removes the active setup. Previously stored inactive entries are retained for compatibility.
 
-Offer only implemented routes in the picker. **USB flash drive** is distinct from future **Direct USB** and **Wi-Fi** routes. Store the profile, expected media identity when available, and destination path. Use the saved folder when the media identity matches. If the saved media is unavailable, require a fresh destination selection. A drive letter by itself is insufficient.
+Offer only implemented routes in the picker. **USB flash drive** is distinct from future **Direct USB** and **Wi-Fi** routes. Store the profile, expected media identity when available, and destination path. Use the saved folder when the media identity matches. If the saved media is unavailable, offer Retry and wait for the same device. To switch devices, change the setup in Preferences. A drive letter by itself is insufficient.
 
 ## Copy and recovery
 
@@ -80,19 +88,51 @@ Run AbCS from the checkout with `py -m src.main`. The user tested in AbCS throug
 | 1. Source resolver and copy | Reuses Listen's saved-path resolution and playlist order. Focused tests exercise path errors, repeated track names across discs, copied bytes, unsupported tracks, and interrupted writes. |
 | 2. Generic removable destinations | Windows detected and selected an exFAT SDXC volume. The user exercised removable media and Browse. Tests simulate insufficient space, drive replacement and a disconnect during copying. |
 | 3. Send dialog and recovery | A saved destination opens one confirmation. The title, author and player appear on separate lines, followed by file count and size. New copies use **Transfer**. Overwrite uses **Yes** and **No**, with **No** as the default. Escape pauses an active copy while the cancellation prompt is open. The user verified the workflow with JAWS. Following that review, the completion message was updated to name the device and direct Stream 3 users to **Other Books**. |
-| 4. AbCS entry points | Automated tests send books from the File menu and Book Details, including **Ctrl+T**. Both F1 lists and Help include the shortcut. The user confirmed the Listen track-switching fix from `5e8dc24`. |
+| 4. AbCS entry points and Help | Automated tests send books from the File menu and Book Details, including **Ctrl+T**. Both F1 lists include the shortcut. [Send Book to Player](../help_docs/30_send_book_to_player.md) is a standalone topic in All Help Topics and opens with **Shift+F1** from Send. Passed 251 focused Help and routing checks. The user confirmed the Listen track-switching fix from `5e8dc24`. |
 | 5. Victor Reader Stream 3 SD profile | Folder emulation and the user's transfer verified the `$VROtherBooks` layout. Automated checks cover track order, copied bytes, staging outside the bookshelf and the missing-bookshelf warning. Playback on a physical Stream 3 is pending. |
-| 6. Audio Players Preferences | The combined player and transfer mode comes first, followed by the removable device or Browse. Preferences saves one active player. Tests cover reopening Preferences, changing or clearing the selection, a matching device at a different drive letter, and unavailable or replaced volumes. |
+| 6. Audio Players Preferences | The combined player and transfer mode comes first, followed by the removable device. Preferences saves one active player. Tests cover reopening Preferences, changing or clearing the selection, a matching device at a different drive letter, and unavailable or replaced volumes. |
 
 ## Remaining work for AbCS 3.3
 
 1. **Stream 3 SD playback.** Deferred until the user's friends can run the SD card test below. Record firmware, filesystem, recognition, single-file and multi-track playback, track order and resume. Continue with other 3.3 work while this check is pending.
 2. **Additional players on removable media.** Windows transfer validation is complete for DA2, Stratus M, SensePlayer and Joy Player. Two saved audiobooks passed on a real FAT32 USB stick, and the user accepted the result. The SensePlayer run validated its folder layout on USB media. For each physical player, record model, firmware and media. Verify recognition, track order and resume where supported. For Joy Player, check whether it finds MP3s in a book folder. Adjust the trial layout if hardware testing calls for it.
 3. **Next development item — direct USB.** HumanWare documents MTP for Stream 3 USB, and SELVAS documents MTP for SensePlayer USB Data Mode. The Windows inventory on the development PC showed removable media and neither player. At the hardware trial, connect each player and confirm its WPD name and exposed storage. Start with read-only discovery of internal storage and any inserted card. Then trial copying one small MP3 book through WPD, confirm where it appears on the player, and verify playback. Check keyboard and JAWS selection, replacement, and unplug and retry behavior before advertising either route. [Stream 3 user guide](https://www.humanware.com/wp-content/uploads/2024/11/Victor-Reader-Stream-User-Guide.html) · [SensePlayer EZ user manual, USB transfer](https://selvasblv.com/wp-content/uploads/2025/04/SensePlayer-EZ-User-Manual-V2.2-rev-04_01_2025.pdf#page=25)
-4. **Phone and local Wi-Fi.** No qualifying route has been verified. Resume when a direct interface is available for testing. Continue release verification for the existing Windows routes while dedicated-player playback and direct USB await hardware.
-5. **Release verification.** Re-ran 60 focused transfer, dialog and Preferences tests after removing the ZIP prototype. Coverage includes read-only drive filtering, insufficient space, case-insensitive collisions, drive identity changes, and cancellation. Remaining checks include multiple connected drives, Unicode and long paths, concurrent sends, and the full pre-merge suite. The user runs the full suite per `AGENTS.md`.
+4. **Phone and local Wi-Fi.** The tester reported a successful Android USB trial on his Windows PC and Galaxy S23. The phone appeared under the generic Android option in Preferences. Android overwrite and USB disconnect recovery during a transfer remain to be tested. No qualifying iPhone, iPad or local Wi-Fi route has been verified.
+5. **Release verification.** The user ran the full pre-merge suite on Windows and reported **1,255 passed in 77.98 seconds**. Help matches F1 for **Ctrl+T** in the main window and Book Details and **Alt+A** in Preferences. The Windows installer file rules include the standalone Send topic. Coverage includes Unicode names, overlong paths, and simultaneous sends. AbCS volume discovery listed two connected exFAT drives at the same time. Rerun the suite before merge if subsequent changes are made.
 
 Windows-side card check: the mounted exFAT SDXC card at `F:\` contained seven multi-track MP3 book folders under `$VROtherBooks`. Each folder had consecutive track prefixes in filename order. A physical Stream 3 was unavailable for playback verification. The owner test still needs to cover a single-file book as well as a multi-track book.
+
+The full suite passed after two test corrections. The Listen test's simulated player now implements `stop()`. The Preferences test checks every actual tab for a focusable description and verifies tabbing to the Audio Players setup button on Windows.
+
+### Two-drive and reconnect check
+
+With two removable drives connected, save one drive root in **Preferences > Audio Players** using **SD card** or **USB flash drive**. Safely eject the saved drive, then open **Send Book to Player** with **Ctrl+T**. Check that Send names the missing player or media and opens on **Retry**. Reconnect the saved drive and choose **Retry**. Confirm that Retry opens the transfer confirmation for the saved device. Try Retry with just the other drive connected and confirm that AbCS keeps waiting for the saved device.
+
+**Result:** The user verified the USB stick workflow in AbCS by unmounting the saved stick and reconnecting it through a different USB port. Retry recovered the saved destination. The automated dialog checks also cover a different drive remaining connected while the saved USB or SD device is missing.
+
+### Existing-book replacement check
+
+**Complete.** The user verified the fix by repeating the replacement on the H: exFAT USB stick. AbCS now retries removing the empty temporary folder when Windows temporarily refuses it. A focused test simulates the first removal failing and verifies cleanup completes on retry.
+
+Send the same small MP3 book twice to a USB stick or SD card. On the second send, verify **No** has focus and keeps the previous copy. Send again and choose **Yes**. Verify the destination contains one complete book folder and no `.abcs-previous-*` or `.abcs-send-*` folders after completion. The automated release check also exercises concurrent replacement workers in one AbCS process. The final destination validation and publication run together, so a second worker with a stale confirmation stops instead of replacing the first worker's copy.
+
+### Direct USB hardware check
+
+**Discovery started.** A read-only call to the native Windows Portable Devices manager succeeded on the development PC. It returned one device while Windows listed only the mounted SDXC card. No MTP audiobook player was connected. For AbCS, retry must refresh the device manager's inventory, then enumerate the connected player's storage objects before choosing a destination. [Windows device enumeration](https://learn.microsoft.com/en-us/windows/win32/api/portabledeviceapi/nf-portabledeviceapi-iportabledevicemanager-getdevices) · [Windows storage object enumeration](https://learn.microsoft.com/en-us/windows/win32/api/portabledeviceapi/nf-portabledeviceapi-iportabledevicecontent-enumobjects)
+
+1. Record the player model, firmware, and Windows version. Connect the powered-on player with a USB data cable. For SensePlayer, enable USB Data Mode.
+2. Open **This PC** in File Explorer. Record the exact device name, whether it has a drive letter, and which storage locations open. For the Stream 3, repeat with its SD card inserted and record whether both internal storage and the card appear.
+3. Report the storage names and any connection prompts or errors. This first check is read-only. Use the results to select the storage objects for the subsequent AbCS direct-USB trial.
+
+### Samsung Galaxy S23 AbCS trial
+
+The tester already sends books to the S23 regularly. Start this trial when the generic **Android phone or tablet — USB** option is available in AbCS. Use the S23 as a test device for the generic route.
+
+**First hardware test passed.** The tester used `releases/AbCS-3.3-Android-USB-Test-Setup.exe` on his own PC. Selecting the generic Android profile populated the destination list with his Galaxy S23, and he reported that the transfer test worked. The simulated phone test exercised Preferences, reconnect, confirmation, folder creation and ordered MP3 transfer. The focused run passed 239 tests.
+
+1. Connect the unlocked phone and enable **Transferring files / Android Auto**. In AbCS Preferences, select **Android phone or tablet — USB** and the connected phone, then save. [Samsung USB instructions](https://www.samsung.com/us/support/answer/ANS10013049/)
+2. Use **Ctrl+T** to send a small multi-track MP3 book that is new to the phone. Confirm the phone is named in the transfer. Use **Internal storage > Audiobooks** as the initial destination, with one folder per book. If Audiobooks is missing, AbCS creates it after the user approves the transfer. The first hardware build preserves same-name books and reports the conflict. Verify transfer and playback before trialing Android overwrite.
+3. Open the tester's usual audiobook app. Record whether it finds the book automatically, plays the tracks in order, and resumes playback. Note the app and destination it normally uses if it does not discover the book in Audiobooks. Add a saved folder choice only if testing shows a playback app needs it.
 
 ### Stream 3 tester script
 
