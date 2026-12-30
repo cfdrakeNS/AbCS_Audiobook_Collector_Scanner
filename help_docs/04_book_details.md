@@ -27,7 +27,7 @@ Use **New Book** (File → New Book or **Ctrl+N**) to open Book Details with emp
 - On the right: the cover picture. It says **Book cover** when the audio file has one, and **No cover** when it shows the stand-in picture.
 - Under the picture: **Year**, **Time**, **Listen progress** with a **Clear** button, **Files**, **Format**, and **Bitrate**.
 - Below that, one row each: **Narrator**, **Collection**, **Read** date, **Want to read** checkbox, **Size**, **Source**, **Added**, and **Path** with a **Browse** button. **Errors** appears only when the book has a location problem.
-- Button row in view mode: **New**, **Edit**, **Delete**, **Fetch Web Info**, and **Listen**.
+- Button row in view mode: **New**, **Edit**, **Delete**, **Fetch Web Info**, **Listen**, and **Send Book to Player…** (Windows and Linux, for a saved book).
 - Button row in edit mode, and for a new book: **Save** only.
 - Status bar at the bottom.
 

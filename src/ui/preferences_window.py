@@ -114,7 +114,7 @@ class PreferencesWindow(AccessibleDialog):
                 return
         super().keyPressEvent(event)
 
-    ALLOWED_ALT_LETTERS = {"A", "B", "C", "D", "F", "O", "R", "V"}
+    ALLOWED_ALT_LETTERS = {"B", "C", "D", "F", "O", "R", "V"}
 
     IMPORT_SCENARIOS = [
         ("mass_standard", "Mass Standard Import"),
@@ -226,6 +226,7 @@ class PreferencesWindow(AccessibleDialog):
             self.audio_players = AudioPlayersPreferences(self)
             content.addWidget(self.audio_players)
             self.tab_widget.addTab(page, "Audio Players")
+            self.tab_widget.setTabVisible(self.TAB_AUDIO_PLAYERS, False)
         self.tab_widget.currentChanged.connect(self._on_preferences_tab_changed)
         self._wire_tab_focus_order()
 
@@ -1840,8 +1841,6 @@ class PreferencesWindow(AccessibleDialog):
             "rules_section_text": self.focus_validation_section,  # Alt+V
             "restore_defaults_button": self.on_restore_defaults,
         }
-        if self.audio_players is not None:
-            callback_map["audio_players"] = lambda: self._switch_to_tab(self.TAB_AUDIO_PLAYERS)
         mgr.register_alt_shortcuts(
             self, ShortcutContext.PREFERENCES_WINDOW, callback_map
         )
@@ -1873,18 +1872,31 @@ class PreferencesWindow(AccessibleDialog):
         self.escape_shortcut.activated.connect(self.on_cancel)
 
     def _switch_to_tab(self, tab_index: int) -> None:
-        if hasattr(self, "tab_widget"):
+        if (
+            hasattr(self, "tab_widget")
+            and 0 <= tab_index < self.tab_widget.count()
+            and self.tab_widget.isTabVisible(tab_index)
+        ):
             self.tab_widget.setCurrentIndex(tab_index)
 
     def _cycle_tab(self, step: int) -> None:
         """Move to next/previous preferences tab with wraparound."""
         if not hasattr(self, "tab_widget"):
             return
-        count = self.tab_widget.count()
-        if count <= 0:
+        visible_tabs = [
+            index
+            for index in range(self.tab_widget.count())
+            if self.tab_widget.isTabVisible(index)
+        ]
+        if not visible_tabs:
             return
-        target = (self.tab_widget.currentIndex() + step) % count
-        self.tab_widget.setCurrentIndex(target)
+        current_index = self.tab_widget.currentIndex()
+        if current_index in visible_tabs:
+            current_position = visible_tabs.index(current_index)
+        else:
+            current_position = 0 if step >= 0 else len(visible_tabs) - 1
+        target_position = (current_position + step) % len(visible_tabs)
+        self.tab_widget.setCurrentIndex(visible_tabs[target_position])
 
     def _focus_section_widget(self, widget, section_name: str, tab_index: int | None = None):
         """Focus first widget in a section and announce context."""
@@ -1969,8 +1981,6 @@ class PreferencesWindow(AccessibleDialog):
             prepend_help_doc_shortcut,
         )
 
-        if self.audio_players is not None:
-            shortcuts.insert(5, ("Alt+A", "Audio Players tab"))
         shortcuts = prepend_help_doc_shortcut(get_accessible_shortcuts_list(shortcuts))
 
         table = QTableWidget()

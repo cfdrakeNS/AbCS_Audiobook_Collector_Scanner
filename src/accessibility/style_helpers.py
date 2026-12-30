@@ -67,12 +67,14 @@ def build_accessible_button_style(
     any text-level focus outline for readability.
     """
     button_height = max(scaled_height - 4, 14)
+    button_min_width = max(120, scaled_height * 4)
 
     return f"""
         {selector} {{
             padding: 4px 12px;
             min-height: {button_height}px;
             max-height: {button_height}px;
+            min-width: {button_min_width}px;
             border: 1px solid palette(button-text);
             border-radius: 3px;
             background-color: palette(button);
@@ -166,11 +168,13 @@ def build_modern_button_style(
     destructive_selector: str = "QPushButton#destructiveActionButton",
 ) -> str:
     button_height = max(scaled_height, 18)
+    button_min_width = max(120, scaled_height * 4)
     radius = max(int(button_height * 0.22), 4)
     return f"""
         {selector} {{
             padding: 5px 14px;
             min-height: {button_height}px;
+            min-width: {button_min_width}px;
             border: 1px solid palette(button-text);
             border-radius: {radius}px;
             background-color: palette(button);
@@ -804,7 +808,6 @@ def build_accessible_message_box_style(scaled_height: int) -> str:
             button_style,
             "QMessageBox QPushButton {",
             "    padding: 5px 15px;",
-            "    min-width: 80px;",
             "}",
             "QMessageBox QPushButton:default {",
             "    background-color: palette(highlight);",
@@ -921,12 +924,14 @@ def exec_styled_message_box(
     scaler=None,
     button_icon_roles: dict | None = None,
     escape_only_button=None,
+    escape_button=None,
 ) -> int:
     """Show a styled QMessageBox and return the exec result.
 
     ``escape_only_button`` is a standard button in ``buttons`` that is hidden
     and answered only by Escape, so the box shows fewer buttons without Escape
-    falling through to the remaining one.
+    falling through to the remaining one. ``escape_button`` assigns Escape to
+    a visible standard button.
     """
     from src.ui.accessible_dialog import AccessibleDialog, _set_win32_owner
 
@@ -977,6 +982,11 @@ def exec_styled_message_box(
         if hidden is not None:
             msg.setEscapeButton(hidden)
             hidden.hide()
+
+    if escape_button is not None:
+        visible = msg.button(escape_button)
+        if visible is not None:
+            msg.setEscapeButton(visible)
 
     msg.setStyleSheet(build_accessible_message_box_style(scaled_height))
     _settle_owner_activation(owner)

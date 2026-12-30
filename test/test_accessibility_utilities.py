@@ -9,8 +9,9 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, QTimer, Qt
 from PySide6.QtGui import QFont
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -539,6 +540,33 @@ def test_exec_styled_message_box_applies_ok_icon(qapp):
     assert captured.get("ok_btn") is not None
     assert not captured.get("icon_null")
     assert captured["ok_btn"].window().parent() is parent
+    parent.close()
+
+
+def test_exec_styled_message_box_assigns_escape_to_visible_button(qapp):
+    parent = QWidget()
+    escaped = {}
+
+    def send_escape():
+        message_box = QApplication.activeModalWidget()
+        QTest.keyClick(message_box, Qt.Key_Escape)
+        escaped["closed"] = not message_box.isVisible()
+        if message_box.isVisible():
+            message_box.done(int(QMessageBox.Cancel))
+
+    QTimer.singleShot(0, send_escape)
+    result = exec_styled_message_box(
+        parent,
+        scaled_height=20,
+        icon=QMessageBox.Question,
+        title="Overwrite?",
+        text="Replace the existing copy?",
+        buttons=QMessageBox.Yes | QMessageBox.No,
+        escape_button=QMessageBox.No,
+    )
+
+    assert result == int(QMessageBox.No)
+    assert escaped["closed"]
     parent.close()
 
 

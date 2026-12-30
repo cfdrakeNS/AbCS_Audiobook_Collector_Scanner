@@ -7,6 +7,7 @@ from src.core.player_transfer import (
     TransferCancelled,
     copy_book,
     prepare_transfer,
+    prepare_tracks,
     resolve_send_source,
 )
 
@@ -61,6 +62,23 @@ def test_prepare_rejects_mixed_formats_and_source_overlap(tmp_path):
         prepare_transfer(source, tmp_path, "Book")
     with pytest.raises(ValueError, match="outside the source"):
         prepare_transfer(source, source, "Book")
+
+
+def test_prepare_tracks_supports_mp3_m4a_and_m4b_and_preserves_extensions(tmp_path):
+    source = tmp_path / "book"
+    source.mkdir()
+    (source / "01 - opening.MP3").write_bytes(b"mp3")
+    (source / "02 - middle.m4a").write_bytes(b"m4a")
+    (source / "03 - ending.m4b").write_bytes(b"m4b")
+
+    tracks = prepare_tracks(source)
+
+    assert [track.name for track in tracks] == [
+        "001 - 01 - opening.MP3",
+        "002 - 02 - middle.m4a",
+        "003 - 03 - ending.m4b",
+    ]
+    assert [track.source.read_bytes() for track in tracks] == [b"mp3", b"m4a", b"m4b"]
 
 
 @requires_windows

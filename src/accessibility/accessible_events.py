@@ -196,6 +196,9 @@ def announce_status_message(
         # Workaround: Briefly move focus to status bar so screen readers read the message
         # This is more reliable than QAccessibleEvent which can cause crashes
         if move_focus and _accessibility_announcements_enabled():
+            previous_name = status_bar.accessibleName()
+            previous_description = status_bar.accessibleDescription()
+            previous_focus_policy = status_bar.focusPolicy()
             prepare_status_bar_for_readback(status_bar, message)
             status_key = id(status_bar)
             now = time.monotonic()
@@ -205,6 +208,8 @@ def announce_status_message(
                 and message == last_message
                 and (now - last_ts) < _FOCUS_ANNOUNCE_DEDUP_SECONDS
             ):
+                status_bar.setAccessibleName(previous_name)
+                status_bar.setAccessibleDescription(previous_description)
                 return
 
             _LAST_FOCUS_ANNOUNCE[status_key] = (message, now)
@@ -238,7 +243,9 @@ def announce_status_message(
                                     pass
                     finally:
                         try:
-                            status_bar.setFocusPolicy(Qt.NoFocus)
+                            status_bar.setAccessibleName(previous_name)
+                            status_bar.setAccessibleDescription(previous_description)
+                            status_bar.setFocusPolicy(previous_focus_policy)
                         except RuntimeError:
                             pass
 
@@ -248,6 +255,9 @@ def announce_status_message(
                     restore_focus_handler()
                 else:
                     QTimer.singleShot(delay_ms, restore_focus_handler)
+            else:
+                status_bar.setAccessibleName(previous_name)
+                status_bar.setAccessibleDescription(previous_description)
 
     except Exception:
         # Silently fail - don't let accessibility break the app

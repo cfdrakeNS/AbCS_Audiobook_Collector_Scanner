@@ -18,9 +18,10 @@ Preferences controls how AbCS looks and how **import** behaves: theme, zoom, def
 
 ## Window layout
 
-- **Tabs:** Display Settings, Import Settings, Fallback & Auto Correct, Validation Rules, and Audio Players (Windows and Linux).
+- **Tabs:** Display Settings, Import Settings, Fallback & Auto Correct, and Validation Rules.
 - Each tab starts with a short instruction line, then its settings. At high zoom, the tab area scrolls.
 - **Footer:** status bar, then the **Restore Defaults** and **Save** buttons.
+- The Audio Players setup tab is temporarily hidden. Previously saved Android player settings remain saved.
 
 Tab order on each tab: the instruction line, then each setting from top to bottom, then Restore Defaults and Save.
 
@@ -47,6 +48,7 @@ Help has its own zoom, set at the top of the Help window. See [Help overview](01
 - With only one collection that has no collection folder, saving this folder also stores it as the collection folder. When the collection already has a folder and this field is empty, AbCS fills this field from the collection.
 - **Audio formats** — which file types to scan.
 - **Import scenario** — how folders map to author, title, and series. The default is **Mass Standard Import**. See [Import preferences](18_import_preferences.md).
+
 ## Fallback & Auto Correct (Alt+F)
 
 - **Author fallback to folder** and **Title fallback to file** — when checked, a missing tag is filled from the folder or file name. When unchecked, a missing author or title holds the book with an error.
@@ -72,14 +74,6 @@ Help has its own zoom, set at the top of the Help window. See [Help overview](01
 - Saved preferences are kept across restarts.
 - Import and display use the new values from the next action.
 
-## Audio Players (Alt+A, Windows and Linux)
-
-Choose **Set up player** or **Change player**. The **Player and transfer mode** list shows the player and its connection together, for example **Victor Reader Stratus M — USB flash drive**. Select the destination drive. The generic **USB flash drive** and **SD card** options follow the named players.
-
-For a Victor Reader Stream 3 or Stratus M SD card, choose a card initialized in the player. For a Stratus M USB flash drive, AbCS can create the Other Books folder when you approve the transfer. Preferences shows the one player set up for Send. Choose **Clear player** to remove the active setup. Choose **Save** or press **Ctrl+S** to keep your changes.
-
-Send uses the player selected here. If the saved device is missing, reconnect it and choose **Retry** in the Send window. To use a different device, change the setup here and save Preferences. See [Send Book to Player](30_send_book_to_player.md) for transfer steps.
-
 ## Mouse, shortcuts, and accessibility
 
 - Click a tab label to switch sections.
@@ -95,7 +89,6 @@ Send uses the player selected here. If the saved device is missing, reconnect it
 | Alt+B | Browse for default import directory |
 | Alt+F | Fallback & Auto Correct tab |
 | Alt+V | Validation Rules tab |
-| Alt+A | Audio Players tab (Windows and Linux) |
 | Alt+R | Restore Defaults |
 | Ctrl+S | Save |
 | Ctrl+Tab / Ctrl+Shift+Tab | Move between tabs |

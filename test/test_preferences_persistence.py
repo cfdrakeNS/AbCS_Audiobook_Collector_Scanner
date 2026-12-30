@@ -215,7 +215,7 @@ def test_audio_players_preferences_set_up_change_and_clear_one_player(
 ):
     import sys
     import pytest
-    from PySide6.QtCore import QTimer, Qt
+    from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication, QPushButton
 
     from src.core.player_preferences import load_player_preferences
@@ -235,9 +235,7 @@ def test_audio_players_preferences_set_up_change_and_clear_one_player(
     window = PreferencesWindow(ui_scaler, theme_manager)
     qtbot.addWidget(window)
     window.show()
-    qtbot.waitUntil(lambda: window.focusWidget() is not None)
-    qtbot.keyClick(window.focusWidget(), Qt.Key.Key_A, Qt.KeyboardModifier.AltModifier)
-    qtbot.waitUntil(lambda: window.tab_widget.currentIndex() == window.TAB_AUDIO_PLAYERS)
+    assert not window.tab_widget.isTabVisible(window.TAB_AUDIO_PLAYERS)
     panel = window.audio_players
 
     def choose(profile):
@@ -262,7 +260,6 @@ def test_audio_players_preferences_set_up_change_and_clear_one_player(
     reopened = PreferencesWindow(ui_scaler, theme_manager)
     qtbot.addWidget(reopened)
     reopened.show()
-    reopened.tab_widget.setCurrentIndex(reopened.TAB_AUDIO_PLAYERS)
     panel = reopened.audio_players
     assert panel.preferences.default.name == "Victor Reader Stream 3"
     assert panel.preferences.default.profile is PlayerProfile.STREAM_3_SD

@@ -1,4 +1,4 @@
-"""Prepare and copy a saved MP3 audiobook to mounted media."""
+"""Prepare and copy a saved audiobook to mounted media."""
 
 from __future__ import annotations
 
@@ -166,8 +166,8 @@ def prepare_tracks(source: Path) -> tuple[TransferTrack, ...]:
     if playlist.error:
         raise ValueError(playlist.error)
     for path in playlist.files:
-        if path.suffix.lower() != ".mp3":
-            raise ValueError(f"Only MP3 books can be sent. Unsupported track: {path.name}")
+        if path.suffix.lower() not in {".mp3", ".m4a", ".m4b"}:
+            raise ValueError(f"Only MP3, M4A, and M4B books can be sent. Unsupported track: {path.name}")
 
     width = max(3, len(str(len(playlist.files))))
     tracks = []
@@ -179,7 +179,7 @@ def prepare_tracks(source: Path) -> tuple[TransferTrack, ...]:
         # 4 GiB minus one byte is the FAT32 limit for removable media.
         if info.st_size >= 2**32:
             raise ValueError(f"This track exceeds the removable-media size limit: {path.name}")
-        name = f"{index:0{width}d} - {_safe_name(path.stem, 100)}.mp3"
+        name = f"{index:0{width}d} - {_safe_name(path.stem, 100)}{path.suffix}"
         tracks.append(TransferTrack(path, name, info.st_size))
     return tuple(tracks)
 

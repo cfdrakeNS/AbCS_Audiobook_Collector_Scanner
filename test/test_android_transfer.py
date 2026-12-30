@@ -3,7 +3,8 @@ from dataclasses import replace
 from itertools import count
 
 import pytest
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from src.core import android_transfer, player_preferences
 from src.core.player_transfer import OverwriteRecoveryNeeded, PlayerProfile
@@ -91,6 +92,7 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
     )
     qtbot.addWidget(dialog)
     dialog.show()
+    qtbot.waitUntil(lambda: dialog.isActiveWindow() and dialog.refresh_button.hasFocus())
     assert dialog.refresh_button.text() == "Retry"
     assert "Galaxy S23" in dialog.status.text()
     assert dialog.destinations.isHidden()
@@ -99,14 +101,10 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
     assert "Alt+S" not in shortcut_rows[-1]
     mounted.append(phone)
     dialog.refresh_button.click()
-    assert "Galaxy S23" in dialog.confirmation_text.text()
-    assert "AbCS will create the Audiobooks folder" in dialog.confirmation_text.text()
-    assert storage.entries == {"storage": []}
-    dialog._show_shortcuts()
-    assert shortcut_rows[-1]["Alt+S"] == "Transfer the book"
-    assert "Alt+R" not in shortcut_rows[-1]
-    dialog.send_button.click()
-    qtbot.waitUntil(lambda: dialog.status.text().startswith("Book transferred to Galaxy S23."))
+    qtbot.waitUntil(
+        lambda: dialog.status.text().startswith("Test book successfully sent to Galaxy S23.")
+    )
+    assert not hasattr(dialog, "close_button")
     dialog._show_shortcuts()
     assert "Alt+S" not in shortcut_rows[-1]
     shelf, = storage.children("storage")
@@ -117,26 +115,43 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
     ]
     (source / "01.mp3").write_bytes(b"new opening")
 
-    def open_replacement_dialog():
+    def open_replacement_dialog(answer):
+        response = []
         replacement = send_book_dialog.SendBookDialog(
             source, "Test book", owner, preferences=saved, confirm_saved_destination=True,
         )
         qtbot.addWidget(replacement)
+
+        prompt_timer = QTimer(replacement)
+
+        def answer_prompt():
+            popup = QApplication.activeModalWidget()
+            if not isinstance(popup, QMessageBox) or popup.windowTitle() != "Overwrite existing book?":
+                return
+            prompt_timer.stop()
+            assert popup.defaultButton() == popup.button(QMessageBox.StandardButton.No)
+            popup.finished.connect(response.append)
+            QTimer.singleShot(
+                1000,
+                lambda: popup.done(int(QMessageBox.StandardButton.Cancel)) if popup.isVisible() else None,
+            )
+            popup.button(answer).click()
+
+        prompt_timer.timeout.connect(answer_prompt)
+        prompt_timer.start(10)
         replacement.show()
-        replacement.activateWindow()
-        qtbot.waitUntil(replacement.close_button.hasFocus)
-        assert replacement.close_button.text() == "No"
-        assert replacement.send_button.text() == "Yes"
+        qtbot.waitUntil(lambda: response != [])
+        assert response == [int(answer)]
         return replacement
 
-    replacement = open_replacement_dialog()
-    replacement.close_button.click()
+    replacement = open_replacement_dialog(QMessageBox.StandardButton.No)
     assert storage.children(shelf.identifier) == [book]
     assert storage.files[storage.children(book.identifier)[0].identifier] == b"opening"
 
-    replacement = open_replacement_dialog()
-    replacement.send_button.click()
-    qtbot.waitUntil(lambda: replacement.status.text().startswith("Book transferred to Galaxy S23."))
+    replacement = open_replacement_dialog(QMessageBox.StandardButton.Yes)
+    qtbot.waitUntil(
+        lambda: replacement.status.text().startswith("Test book successfully sent to Galaxy S23.")
+    )
     replaced, = storage.children(shelf.identifier)
     assert replaced.name == "Test book"
     assert storage.files[storage.children(replaced.identifier)[0].identifier] == b"new opening"

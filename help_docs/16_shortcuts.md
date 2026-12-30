@@ -80,6 +80,19 @@ While books are selected, F1 lists only the shortcuts that still work.
 | F1 | Keyboard shortcuts for this window |
 | Shift+F1 | Help for this window |
 
+## Send Book to Player dialog
+
+| Shortcut | Action |
+|----------|--------|
+| Alt+D | Destination list (when shown) |
+| Alt+B | Browse for a folder (when shown) |
+| Alt+R | Refresh the drive list or retry the saved device |
+| Alt+S | Send the book (when shown) |
+| Escape | Close, keep the existing copy, or ask to cancel an active transfer |
+| Alt+/ | Read status bar |
+| F1 | Keyboard shortcuts for this window |
+| Shift+F1 | Help for this window |
+
 ## Listen window
 
 | Shortcut | Action |
@@ -183,7 +196,6 @@ While books are selected, F1 lists only the shortcuts that still work.
 | Alt+V | Validation Rules tab |
 | Alt+R | Restore Defaults |
 | Ctrl+S | Save |
-| Alt+A | Audio Players tab (Windows and Linux) |
 | Ctrl+Tab / Ctrl+Shift+Tab | Move between tabs |
 | Tab/Shift+Tab | Move between controls in the current section |
 | Escape | Close (asks about unsaved changes). Escape on that message reverts and closes |

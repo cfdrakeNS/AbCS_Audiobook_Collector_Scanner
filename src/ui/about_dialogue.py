@@ -93,7 +93,7 @@ class AboutDialog(AccessibleDialog):
             ("item", "Collections, reading history, and library statistics."),
             ("item", "Want to Read and In Progress tracking with playback resume."),
             ("item", "Listen to audiobooks inside AbCS with playback controls."),
-            ("item", "Send Book to Player copies MP3 audiobooks to removable media (Ctrl+T)."),
+            ("item", "Send Book to Player copies most audiobook formats to removable media (Ctrl+T)."),
             ("item", "Check book paths and browse to repair a book's location."),
             ("item", "Export library metadata to CSV or JSON."),
             ("item", "Embedded audiobook cover art in Listen and Book Details."),

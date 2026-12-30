@@ -14,9 +14,10 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from src.accessibility.style_helpers import (
+    build_accessible_button_style,
     build_accessible_message_box_style,
     build_modern_button_style,
     build_table_polish_style,
@@ -73,7 +74,65 @@ def test_message_box_style_uses_scaled_pixel_height_not_zoom_pct():
     block = _extract_block(style, "QMessageBox QPushButton")
     assert "min-height: 16px" in block
     assert "max-height: 16px" in block
+    assert "min-width: 120px" in style
     assert "min-height: 96px" not in style
+
+
+def test_message_box_button_minimum_width_tracks_scaled_control_size():
+    normal_scale = build_accessible_message_box_style(20)
+    intermediate_scale = build_accessible_message_box_style(22)
+    large_scale = build_accessible_message_box_style(30)
+    accessible_button = build_accessible_button_style(22)
+    modern_button = build_modern_button_style(22)
+    assert "min-width: 120px" in normal_scale
+    assert "min-width: 120px" in intermediate_scale
+    assert "min-width: 120px" in large_scale
+    assert "min-width: 120px" in accessible_button
+    assert "min-width: 120px" in modern_button
+
+
+@pytest.mark.parametrize("scaled_height", [20, 22, 30])
+def test_message_box_button_layout_honors_windows_minimum(qtbot, scaled_height):
+    from PySide6.QtCore import qInstallMessageHandler
+
+    message = QMessageBox()
+    qtbot.addWidget(message)
+    message.setStandardButtons(QMessageBox.Ok)
+    message.setStyleSheet(build_accessible_message_box_style(scaled_height))
+    warnings = []
+    previous_handler = qInstallMessageHandler(
+        lambda _mode, _context, warning: warnings.append(str(warning))
+    )
+    try:
+        message.show()
+        QApplication.processEvents()
+        assert message.button(QMessageBox.Ok).width() >= 120
+    finally:
+        message.close()
+        qInstallMessageHandler(previous_handler)
+
+    assert not any(
+        "QWindowsWindow::setGeometry: Unable to set geometry" in warning
+        and "QPushButtonClassWindow" in warning
+        for warning in warnings
+    )
+
+
+@pytest.mark.parametrize("style_builder", [build_accessible_button_style, build_modern_button_style])
+def test_shared_button_styles_honor_windows_minimum(qtbot, style_builder):
+    from PySide6.QtWidgets import QPushButton, QVBoxLayout, QWidget
+
+    parent = QWidget()
+    button = QPushButton("OK", parent)
+    button.setStyleSheet(style_builder(22))
+    layout = QVBoxLayout(parent)
+    layout.addWidget(button)
+    qtbot.addWidget(parent)
+    parent.show()
+    QApplication.processEvents()
+
+    assert button.width() >= 120
+    parent.close()
 
 
 # --- Help window: Enter must not activate zoom out ---

@@ -55,7 +55,7 @@ Low vision users can increase text size under **Manage → Preferences → Displ
 | [Find and Filters (Main Window)](03_find_filters.md) | The main window: search, filter, and sort the book list |
 | [Book Details](04_book_details.md) | View or edit one book, or add a new book by hand |
 | [Listen to a book](26_listen_to_a_book.md) | Play an audiobook inside AbCS and control playback |
-| [Send Book to Player](30_send_book_to_player.md) | Copy a saved MP3 audiobook to the player or media set up in Preferences |
+| [Send Book to Player](30_send_book_to_player.md) | Copy a saved audiobook to a selected USB drive or SD card; Android USB uses its saved setup |
 | [Web Metadata Fetch](07_web_metadata.md) | Look up plot and other details online |
 | [Name List](15_name_list.md) | Rename and merge author, series, and genre names |
 | [Collections](06_collections.md) | Create and manage collections; filter by collection |

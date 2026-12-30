@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QMainWindow, QStatusBar
 
 from src.accessibility.accessible_events import (
     _status_bar_focus_delay_ms,
+    announce_status_message,
     configure_status_bar_accessibility,
     prepare_status_bar_for_readback,
     read_status_bar_message,
@@ -132,6 +133,27 @@ def test_status_bar_focus_delay_has_minimum_when_reader_active(qapp, monkeypatch
         lambda: 0,
     )
     assert _status_bar_focus_delay_ms() == 300
+
+
+def test_announce_status_message_restores_temporary_accessible_name(qtbot, monkeypatch):
+    _window, bar = _window_with_bar(qtbot)
+    monkeypatch.setattr(
+        "src.accessibility.accessible_events._accessibility_announcements_enabled",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "src.accessibility.accessible_events._status_bar_focus_delay_ms",
+        lambda: 20,
+    )
+
+    announce_status_message(bar, "Old device not found.", move_focus=True)
+
+    assert bar.accessibleName() == "Old device not found."
+    qtbot.waitUntil(lambda: bar.accessibleName() == "", timeout=1000)
+    assert bar.accessibleDescription() == ""
+
+    announce_status_message(bar, "Old device not found.", move_focus=True)
+    assert bar.accessibleName() == ""
 
 
 def test_read_status_bar_message_speaks_through_window_not_status_bar(qtbot, monkeypatch):
