@@ -21,8 +21,6 @@ Preferences controls how AbCS looks and how **import** behaves: theme, zoom, def
 - **Tabs:** Display Settings, Import Settings, Fallback & Auto Correct, and Validation Rules.
 - Each tab starts with a short instruction line, then its settings. At high zoom, the tab area scrolls.
 - **Footer:** status bar, then the **Restore Defaults** and **Save** buttons.
-- The Audio Players setup tab is temporarily hidden. Previously saved Android player settings remain saved.
-
 Tab order on each tab: the instruction line, then each setting from top to bottom, then Restore Defaults and Save.
 
 ## Change preferences

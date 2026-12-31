@@ -99,6 +99,14 @@ def test_missing_remembered_destination_requests_reconnect(
         "relative_folder": "",
     }))
     monkeypatch.setattr(send_book_dialog, "discover_removable_volumes", lambda: (volume,))
+    announcements = []
+    monkeypatch.setattr(
+        send_book_dialog,
+        "announce_status_message",
+        lambda _status_bar, message, **kwargs: announcements.append(
+            (message, kwargs.get("move_focus", False))
+        ),
+    )
 
     dialog = send_book_dialog.SendBookDialog(tmp_path / "source.mp3", "Test audiobook")
     qtbot.addWidget(dialog)
@@ -106,11 +114,19 @@ def test_missing_remembered_destination_requests_reconnect(
 
     assert dialog.destinations.currentData() is None
     assert not dialog.send_button.isEnabled()
-    assert "last used USB drive or SD card is unavailable" in dialog.status.text()
+    assert "last used USB drive or SD card was not found" in dialog.status.text()
     assert dialog.refresh_button.accessibleDescription() == (
         "Connect the last used USB drive or SD card, then choose Refresh."
     )
     qtbot.waitUntil(dialog.refresh_button.hasFocus)
+    expected_status = (
+        "The last used USB drive or SD card was not found. It may not be connected. "
+        "Connect it, then choose Refresh, or select another destination."
+    )
+    qtbot.waitUntil(lambda: (expected_status, True) in announcements)
+
+    dialog.refresh_button.click()
+    qtbot.waitUntil(lambda: announcements.count((expected_status, True)) == 2)
 
 
 def test_refreshing_remembered_destination_moves_focus_to_send(
@@ -129,7 +145,15 @@ def test_refreshing_remembered_destination_moves_focus_to_send(
     )
     save_volume_destination(app_settings(), destination, volume)
     mounted = []
+    announcements = []
     monkeypatch.setattr(send_book_dialog, "discover_removable_volumes", lambda: tuple(mounted))
+    monkeypatch.setattr(
+        send_book_dialog,
+        "announce_status_message",
+        lambda _status_bar, message, **kwargs: announcements.append(
+            (message, kwargs.get("move_focus", False))
+        ),
+    )
 
     dialog = send_book_dialog.SendBookDialog(tmp_path / "source.mp3", "Test audiobook")
     qtbot.addWidget(dialog)
@@ -145,6 +169,15 @@ def test_refreshing_remembered_destination_moves_focus_to_send(
     )
     assert dialog.send_button.isEnabled()
     qtbot.waitUntil(dialog.send_button.hasFocus)
+    qtbot.waitUntil(
+        lambda: any(
+            message.startswith("Remembered USB (") and message.endswith("connected successfully.")
+            and move_focus
+            for message, move_focus in announcements
+        )
+    )
+    assert dialog.status.text().startswith("Remembered USB (")
+    assert dialog.status.text().endswith("connected successfully.")
 
 
 def test_scaled_send_dialog_layout_emits_no_negative_label_sizes(
@@ -256,7 +289,17 @@ def test_send_copies_to_browsed_folder_without_confirmation(selected_dialog, qtb
     assert not dialog.send_button.isEnabled()
     assert not hasattr(dialog, "close_button")
     qtbot.waitUntil(lambda: not dialog.isVisible())
-    assert (destination / "Test audiobook" / "001 - source.mp3").read_bytes() == b"example"
+    assert (destination / "Test audiobook.mp3").read_bytes() == b"example"
+
+
+def test_copy_progress_keeps_focus_on_progress_bar(selected_dialog):
+    dialog, _destination = selected_dialog
+
+    dialog.progress.show()
+    dialog._set_progress(25)
+
+    assert dialog.progress.value() == 25
+    assert dialog.focusWidget() is dialog.progress
 
 
 def test_escape_cancels_background_copy(selected_dialog, qtbot, monkeypatch):
@@ -559,7 +602,7 @@ def test_send_from_abcs(entry, keyboard, main_window, tmp_path, qtbot, monkeypat
         isinstance(widget, send_book_dialog.SendBookDialog) and widget.isVisible()
         for widget in QApplication.topLevelWidgets()
     )
-    assert (destination / "Transfer Book" / "001 - audio.mp3").read_bytes() == b"audio"
+    assert (destination / "Transfer Book.mp3").read_bytes() == b"audio"
 
 
 def test_browse_starts_at_selected_drive_root_and_uses_shared_shortcut(
@@ -600,7 +643,7 @@ def test_transfer_that_finishes_during_cancel_confirmation_reports_success(
         started.set()
         if not finish.wait(3):
             raise TimeoutError("Cancellation confirmation did not open.")
-        plan.book_folder.mkdir()
+        plan.book_folder.write_bytes(b"example")
         return plan.book_folder
 
     def answer(*args, **options):
@@ -617,7 +660,7 @@ def test_transfer_that_finishes_during_cancel_confirmation_reports_success(
     qtbot.waitUntil(started.is_set)
     qtbot.keyClick(dialog, Qt.Key.Key_Escape)
     qtbot.waitUntil(lambda: "successfully sent" in dialog.status.text())
-    assert (destination / "Test audiobook").is_dir()
+    assert (destination / "Test audiobook.mp3").is_file()
     assert not dialog.send_button.isEnabled()
 
 
@@ -644,7 +687,7 @@ def test_send_dialog_stream_profile_shows_bookshelf_and_copies(tmp_path, qtbot, 
     )
     dialog.send_button.click()
     qtbot.waitUntil(lambda: "successfully sent" in dialog.status.text())
-    assert (shelf / "Test audiobook" / "001 - source.mp3").read_bytes() == b"example"
+    assert (shelf / "Test audiobook.mp3").read_bytes() == b"example"
     assert dialog.status.text() == (
         "Test audiobook successfully sent to Victor Reader Stream 3. "
         "Safely eject the SD card, insert it in your player, and open Other Books."
@@ -686,7 +729,7 @@ def test_saved_default_requires_matching_volume(tmp_path, qtbot, monkeypatch, mo
     else:
         assert dialog.destinations.currentData() is None
         assert not dialog.send_button.isEnabled()
-        assert "saved destination is unavailable" in dialog.status.text()
+        assert "saved destination for Victor Reader Stream 3 was not found" in dialog.status.text()
 
 
 @pytest.mark.parametrize("profile_name, instruction", [
@@ -774,7 +817,7 @@ def test_send_without_player_preference_opens_destination_picker(main_window, mo
     send_book_dialog.send_saved_book(main_window, Book(title="Book"), "")
     assert len(opened) == 1
     assert opened[0][0] == "FOLDER"
-    assert "No writable USB drives or SD cards found" in opened[0][1]
+    assert "No writable destination was found" in opened[0][1]
 
 
 def test_volume_discovery_error_is_reported(qtbot, monkeypatch, tmp_path, isolated_qsettings):
@@ -808,9 +851,8 @@ def test_send_dialog_opens_its_own_help_topic(qtbot, monkeypatch, tmp_path, isol
 @pytest.mark.parametrize("confirm_overwrite", [False, True])
 def test_existing_book_requires_overwrite_or_escape(selected_dialog, qtbot, monkeypatch, confirm_overwrite):
     dialog, destination = selected_dialog
-    existing = destination / "Test audiobook"
-    existing.mkdir()
-    old = existing / "old.mp3"
+    existing = destination / "Test audiobook.mp3"
+    old = existing
     old.write_bytes(b"old")
     prompts = []
 
@@ -833,8 +875,7 @@ def test_existing_book_requires_overwrite_or_escape(selected_dialog, qtbot, monk
     assert "Yes replaces the existing copy. No keeps it." in prompts[0]["text"]
     assert "Press Escape to keep the existing copy." in prompts[0]["text"]
     if confirm_overwrite:
-        assert (existing / "001 - source.mp3").read_bytes() == b"example"
-        assert not old.exists()
+        assert existing.read_bytes() == b"example"
     else:
         assert old.read_bytes() == b"old"
 
@@ -842,9 +883,8 @@ def test_existing_book_requires_overwrite_or_escape(selected_dialog, qtbot, monk
 @pytest.mark.parametrize("decline", ["Escape", "No"])
 def test_overwrite_decline_keeps_old_copy(selected_dialog, qtbot, decline):
     dialog, destination = selected_dialog
-    existing = destination / "Test audiobook"
-    existing.mkdir(parents=True)
-    old = existing / "old.mp3"
+    existing = destination / "Test audiobook.mp3"
+    old = existing
     old.write_bytes(b"old")
 
     closed_with = []
@@ -894,7 +934,7 @@ def test_escape_pauses_copy_until_cancellation_prompt_is_answered(
         at_checkpoint.set()
         assert not cancelled()
         continued.set()
-        plan.book_folder.mkdir()
+        plan.book_folder.write_bytes(b"example")
         return plan.book_folder
 
     def answer(*args, **options):
@@ -914,10 +954,10 @@ def test_escape_pauses_copy_until_cancellation_prompt_is_answered(
     qtbot.keyClick(dialog, Qt.Key.Key_Escape)
     qtbot.waitUntil(continued.is_set)
     qtbot.waitUntil(lambda: "successfully sent" in dialog.status.text())
-    assert (destination / "Test audiobook").is_dir()
+    assert (destination / "Test audiobook.mp3").is_file()
 
 
-def test_missing_stream_bookshelf_error_stays_in_send_dialog(tmp_path, qtbot, monkeypatch):
+def test_missing_stream_bookshelf_is_created_for_send(tmp_path, qtbot, monkeypatch):
     from src.core.player_preferences import PlayerPreferences, remember_destination
     from src.core.player_transfer import PlayerProfile
 
@@ -937,9 +977,9 @@ def test_missing_stream_bookshelf_error_stays_in_send_dialog(tmp_path, qtbot, mo
     )
     qtbot.addWidget(dialog)
     dialog.show()
-    qtbot.waitUntil(lambda: "Could not prepare the transfer." in dialog.status.text())
-    assert "$VROtherBooks" in dialog.status.text()
-    assert dialog.refresh_button.isVisible()
+    qtbot.waitUntil(lambda: "successfully sent" in dialog.status.text())
+    assert (card / "$VROtherBooks" / "Book.mp3").read_bytes() == b"audio"
+    assert not dialog.refresh_button.isVisible()
     assert not hasattr(dialog, "close_button")
 
 

@@ -9,6 +9,8 @@ from pathlib import Path
 from src.core.player_volumes import MountedVolume, volume_for_folder
 
 SETTING = "send/last_volume_destination"
+ANDROID_SETTING = "send/last_android_device_id"
+KIND_SETTING = "send/last_destination_kind"
 
 
 @dataclass(frozen=True)
@@ -71,3 +73,20 @@ def resolve_saved_volume_destination(
     except OSError:
         return None
     return folder, volume
+
+
+def save_android_destination(settings, device_id: str) -> None:
+    if not device_id.strip():
+        raise ValueError("Select an Android phone or tablet.")
+    settings.setValue(ANDROID_SETTING, device_id)
+
+
+def resolve_saved_android_destination(settings, devices):
+    identifier = settings.value(ANDROID_SETTING, "", type=str).strip()
+    if not identifier:
+        return None
+    matches = [
+        device for device in devices
+        if device.identifier.casefold() == identifier.casefold()
+    ]
+    return matches[0] if len(matches) == 1 else None

@@ -58,10 +58,7 @@ from src.accessibility.accessible_events import (
     configure_status_bar_accessibility,
     read_status_bar_message,
 )
-from src.core.player_preferences import PlayerPreferences, load_player_preferences, save_player_preferences
-from src.core.player_volumes import SEND_SUPPORTED
 from src.ui.accessible_dialog import AccessibleDialog
-from src.ui.audio_players_preferences import AudioPlayersPreferences
 from src.utils.settings_helpers import app_settings
 
 
@@ -74,13 +71,8 @@ class PreferencesWindow(AccessibleDialog):
     TAB_IMPORT = 1
     TAB_FALLBACK = 2
     TAB_VALIDATION = 3
-    TAB_AUDIO_PLAYERS = 4
 
     TAB_DESCRIPTIONS = {
-        TAB_AUDIO_PLAYERS: (
-            "Set up the player and transfer mode used by Send Book to Player. "
-            "Save Preferences to keep your changes."
-        ),
         TAB_DISPLAY: (
             "Choose how AbCS looks: color theme, font scaling preset, and zoom level. "
             "Changes to theme and zoom apply immediately so you can preview before saving. "
@@ -114,7 +106,7 @@ class PreferencesWindow(AccessibleDialog):
                 return
         super().keyPressEvent(event)
 
-    ALLOWED_ALT_LETTERS = {"B", "C", "D", "F", "O", "R", "V"}
+    ALLOWED_ALT_LETTERS = {"A", "B", "C", "D", "F", "O", "R", "V"}
 
     IMPORT_SCENARIOS = [
         ("mass_standard", "Mass Standard Import"),
@@ -191,7 +183,7 @@ class PreferencesWindow(AccessibleDialog):
         self.setWindowTitle(title)
         self.setAccessibleName(title)
         self.setAccessibleDescription(
-            "Application preferences for display, import, and audiobook transfer."
+            "Application preferences for display and import settings"
         )
         self.resize(1143, 680)
         QTimer.singleShot(0, self.update_scenario_description_height)
@@ -218,15 +210,6 @@ class PreferencesWindow(AccessibleDialog):
         self.tab_widget.addTab(
             self._build_validation_tab(), "Validation Rules"
         )
-        self.audio_players = None
-        if SEND_SUPPORTED:
-            page, content = self._make_tab_page(
-                self.TAB_AUDIO_PLAYERS, self.TAB_DESCRIPTIONS[self.TAB_AUDIO_PLAYERS]
-            )
-            self.audio_players = AudioPlayersPreferences(self)
-            content.addWidget(self.audio_players)
-            self.tab_widget.addTab(page, "Audio Players")
-            self.tab_widget.setTabVisible(self.TAB_AUDIO_PLAYERS, False)
         self.tab_widget.currentChanged.connect(self._on_preferences_tab_changed)
         self._wire_tab_focus_order()
 
@@ -297,7 +280,6 @@ class PreferencesWindow(AccessibleDialog):
             self.TAB_IMPORT: "Import Settings",
             self.TAB_FALLBACK: "Fallback & Auto Correct",
             self.TAB_VALIDATION: "Validation Rules",
-            self.TAB_AUDIO_PLAYERS: "Audio Players",
         }
         section_name = tab_names.get(tab_index, "Preferences")
 
@@ -345,7 +327,6 @@ class PreferencesWindow(AccessibleDialog):
             self.TAB_IMPORT: "Import Settings",
             self.TAB_FALLBACK: "Fallback & Auto Correct",
             self.TAB_VALIDATION: "Validation Rules",
-            self.TAB_AUDIO_PLAYERS: "Audio Players",
         }
         self.set_status(f"{tab_names.get(tab_index, 'Preferences')} instructions")
 
@@ -399,7 +380,6 @@ class PreferencesWindow(AccessibleDialog):
             (self.TAB_IMPORT, self.import_dir_edit),
             (self.TAB_FALLBACK, self.author_fallback_checkbox),
             (self.TAB_VALIDATION, self.rules_section_text),
-            (self.TAB_AUDIO_PLAYERS, self.audio_players.configure_button if self.audio_players else None),
         )
         for tab_index, first_widget in chains:
             desc = self._tab_description_labels.get(tab_index)
@@ -1233,8 +1213,6 @@ class PreferencesWindow(AccessibleDialog):
         self.browse_button.setStyleSheet(button_style)
         self.restore_defaults_button.setStyleSheet(button_style)
         self.save_button.setStyleSheet(button_style)
-        if self.audio_players is not None:
-            self.audio_players.apply_styles()
         self._apply_action_button_icons()
 
         format_checkbox_style = f"""
@@ -1380,7 +1358,6 @@ class PreferencesWindow(AccessibleDialog):
     def _capture_state(self) -> dict:
         """Capture current UI state for unsaved-change detection."""
         return {
-            "audio_players": self.audio_players.preferences if self.audio_players else None,
             "theme": self.theme_picker.current_theme_id(),
             "scale": self.zoom_slider.value(),
             "google_books_api_key": self.google_books_api_key_edit.text().strip(),
@@ -1479,8 +1456,6 @@ class PreferencesWindow(AccessibleDialog):
         """Load settings from QSettings into the UI."""
         self._loading = True
         self.theme_picker.set_loading(True)
-        if self.audio_players is not None:
-            self.audio_players.set_preferences(load_player_preferences(self.settings))
 
         # Theme options
         current_theme = self.theme_manager.current_theme_name
@@ -1872,31 +1847,18 @@ class PreferencesWindow(AccessibleDialog):
         self.escape_shortcut.activated.connect(self.on_cancel)
 
     def _switch_to_tab(self, tab_index: int) -> None:
-        if (
-            hasattr(self, "tab_widget")
-            and 0 <= tab_index < self.tab_widget.count()
-            and self.tab_widget.isTabVisible(tab_index)
-        ):
+        if hasattr(self, "tab_widget"):
             self.tab_widget.setCurrentIndex(tab_index)
 
     def _cycle_tab(self, step: int) -> None:
         """Move to next/previous preferences tab with wraparound."""
         if not hasattr(self, "tab_widget"):
             return
-        visible_tabs = [
-            index
-            for index in range(self.tab_widget.count())
-            if self.tab_widget.isTabVisible(index)
-        ]
-        if not visible_tabs:
+        count = self.tab_widget.count()
+        if count <= 0:
             return
-        current_index = self.tab_widget.currentIndex()
-        if current_index in visible_tabs:
-            current_position = visible_tabs.index(current_index)
-        else:
-            current_position = 0 if step >= 0 else len(visible_tabs) - 1
-        target_position = (current_position + step) % len(visible_tabs)
-        self.tab_widget.setCurrentIndex(visible_tabs[target_position])
+        target = (self.tab_widget.currentIndex() + step) % count
+        self.tab_widget.setCurrentIndex(target)
 
     def _focus_section_widget(self, widget, section_name: str, tab_index: int | None = None):
         """Focus first widget in a section and announce context."""
@@ -2283,7 +2245,7 @@ class PreferencesWindow(AccessibleDialog):
                 "values?\n\n"
                 "This will reset: Display settings (theme, zoom, update check), Import settings "
                 "(directory, formats, scenario, fallback options), and Validation "
-                "rules. On Windows, this also clears saved audio player destinations. This action cannot be undone."
+                "rules. This action cannot be undone."
             ),
             buttons=QMessageBox.Yes | QMessageBox.No,
             default_button=QMessageBox.No,
@@ -2452,10 +2414,6 @@ class PreferencesWindow(AccessibleDialog):
 
         # Update descriptions
         self.update_scenario_description()
-
-        if self.audio_players is not None:
-            self.audio_players.set_preferences(PlayerPreferences())
-            save_player_preferences(self.settings, self.audio_players.preferences)
 
         # Update initial state tracking so we don't prompt on close
         self._initial_state = self._capture_state()
@@ -2665,8 +2623,6 @@ class PreferencesWindow(AccessibleDialog):
             self.duplicate_fuzzy_slider.value(),
         )
 
-        if self.audio_players is not None:
-            save_player_preferences(self.settings, self.audio_players.preferences)
         self._initial_state = self._capture_state()
         self.set_status("Preferences saved")
         self.accept()

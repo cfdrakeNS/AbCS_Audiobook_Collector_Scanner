@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import os
 import re
 import shutil
@@ -83,13 +84,21 @@ class OverwriteRecoveryNeeded(OSError):
     """An interrupted replacement left the previous book in a recovery folder."""
 
 
-class PublishedWithBackup(OSError):
+class PublishedWithCleanupNeeded(OSError):
+    """The new book was published, but temporary cleanup could not be completed."""
+
+    def __init__(self, path: Path, cleanup_path: Path):
+        self.path = path
+        self.cleanup_path = cleanup_path
+        super().__init__(f"Book copied to {path}. Cleanup could not be completed at {cleanup_path}.")
+
+
+class PublishedWithBackup(PublishedWithCleanupNeeded):
     """The new book was published, but its old backup could not be removed."""
 
     def __init__(self, path: Path, backup: Path):
-        self.path = path
         self.backup = backup
-        super().__init__(f"Book copied to {path}. Cleanup could not be completed at {backup}.")
+        super().__init__(path, backup)
 
 
 @dataclass(frozen=True)
@@ -109,6 +118,7 @@ class TransferPlan:
     staging_parent_identity: tuple[int, int, int | None]
     profile: PlayerProfile
     existing_book: os.stat_result | None
+    single_file: bool = False
 
     @property
     def total_bytes(self) -> int:
@@ -126,7 +136,7 @@ def resolve_send_source(
         raise ValueError("Save the book before sending it to a player.")
     resolved = resolve_book_location(stored_path, collection_root, import_dir)
     if not resolved or not Path(resolved).exists():
-        raise ValueError("Open Listen to repair the book path and save it before sending.")
+        raise ValueError("Book not found.")
     return Path(resolved).resolve(strict=True)
 
 
@@ -191,6 +201,7 @@ def prepare_transfer(
     *,
     expected_volume_serial: int | None = None,
     profile: PlayerProfile = PlayerProfile.FOLDER,
+    single_file_direct: bool = False,
 ) -> TransferPlan:
     """Snapshot the copy layout and check the source and destination."""
     source = source.resolve(strict=True)
@@ -204,11 +215,15 @@ def prepare_transfer(
     if destination.is_relative_to(source):
         raise ValueError("Choose a destination outside the source book.")
 
+    tracks = prepare_tracks(source)
+    single_file = len(tracks) == 1 and (
+        single_file_direct or profile is PlayerProfile.STREAM_3_SD
+    )
     staging_parent = destination
     staging_parent_identity = identity
     if profile.other_books:
         shelf = staging_parent / "$VROtherBooks"
-        if profile is PlayerProfile.STRATUS_USB and not os.path.lexists(shelf):
+        if profile in (PlayerProfile.STRATUS_USB, PlayerProfile.STREAM_3_SD) and not os.path.lexists(shelf):
             # Creating the bookshelf belongs to the confirmed transfer.
             destination, identity = shelf, None
         else:
@@ -236,18 +251,18 @@ def prepare_transfer(
             destination = resolved_shelf
 
     name = _safe_name(title, 100)
-    existing = _matching_book_folder(destination, name) if identity is not None else None
-    book_folder = existing or destination / name
-    existing_book = _book_folder_stat(existing) if existing is not None else None
+    output_name = f"{name}{tracks[0].source.suffix}" if single_file else name
+    existing = _matching_book_folder(destination, output_name) if identity is not None else None
+    book_folder = existing or destination / output_name
+    existing_book = _target_stat(existing, single_file=single_file) if existing is not None else None
     _check_book_path(book_folder, source)
-    tracks = prepare_tracks(source)
     for track in tracks:
-        _check_length(book_folder / track.name)
+        _check_length(book_folder if single_file else book_folder / track.name)
         _check_length(staging_parent / (".abcs-send-" + "0" * 8) / track.name)
 
     plan = TransferPlan(
         destination, identity, book_folder, tracks,
-        staging_parent, staging_parent_identity, profile, existing_book,
+        staging_parent, staging_parent_identity, profile, existing_book, single_file,
     )
     _check_space_and_destination(plan)
     # Verify directory permissions before presenting a transfer for confirmation.
@@ -312,6 +327,17 @@ def _book_folder_stat(path: Path) -> os.stat_result:
     return info
 
 
+def _target_stat(path: Path, *, single_file: bool) -> os.stat_result:
+    if not single_file:
+        return _book_folder_stat(path)
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or (
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    ):
+        raise FileExistsError(f"The destination {path} exists and cannot be overwritten as a book file.")
+    return info
+
+
 def _same_book_folder(info: os.stat_result, expected: os.stat_result) -> bool:
     return os.path.samestat(info, expected) and info.st_mtime_ns == expected.st_mtime_ns
 
@@ -327,12 +353,52 @@ def _check_destination(plan: TransferPlan) -> None:
         if existing is not None:
             raise FileExistsError(f"A destination named {plan.book_folder.name} already exists. Review the transfer again.")
         return
-    if existing is None or not _same_book_folder(_book_folder_stat(existing), plan.existing_book):
-        raise FileExistsError(f"The existing book folder changed. Review the transfer again: {plan.book_folder}")
+    if existing is None or not _same_book_folder(
+        _target_stat(existing, single_file=plan.single_file), plan.existing_book
+    ):
+        kind = "book file" if plan.single_file else "book folder"
+        raise FileExistsError(f"The existing {kind} changed. Review the transfer again: {plan.book_folder}")
 
 
 def _publish_book(plan: TransferPlan, staged: Path) -> tuple[Path, os.stat_result] | None:
     """Publish the staged book, retaining a recoverable old copy until success."""
+    if plan.single_file:
+        staged_file = staged / plan.tracks[0].name
+        if plan.existing_book is None:
+            _check_destination(plan)
+            _rename_without_replacing(staged_file, plan.book_folder)
+            return None
+
+        backup_root = Path(tempfile.mkdtemp(prefix=".abcs-previous-", dir=plan.staging_parent))
+        backup = backup_root / "book"
+        moved = False
+        try:
+            _check_destination(plan)
+            plan.book_folder.rename(backup)
+            moved = True
+            backup_info = _target_stat(backup, single_file=True)
+            _check_destination_identity(plan)
+            _rename_without_replacing(staged_file, plan.book_folder)
+        except OSError:
+            try:
+                _check_destination_identity(plan)
+                if moved:
+                    _rename_without_replacing(backup, plan.book_folder)
+            except OSError as rollback_error:
+                if moved:
+                    raise OverwriteRecoveryNeeded(
+                        f"The replacement stopped. Reconnect the original drive if needed. "
+                        f"The previous file may still be at {backup}. Use it to recover the previous copy. "
+                        f"Partial new copy: {staged_file}."
+                    ) from rollback_error
+            else:
+                try:
+                    backup_root.rmdir()
+                except OSError:
+                    pass
+            raise
+        return backup_root, backup_info
+
     if plan.existing_book is None:
         _check_destination(plan)
         _rename_without_replacing(staged, plan.book_folder)
@@ -427,7 +493,8 @@ def copy_book(
         raise OSError("Sending a book is supported on Windows and Linux.")
 
     if plan.existing_book is not None and not overwrite:
-        raise FileExistsError(f"Confirm overwriting the existing book folder: {plan.book_folder}")
+        kind = "file" if plan.single_file else "folder"
+        raise FileExistsError(f"Confirm overwriting the existing book {kind}: {plan.book_folder}")
 
     def check_cancelled() -> None:
         if cancelled():
@@ -460,17 +527,30 @@ def copy_book(
             raise _interrupted_destination(staging) from unavailable
         raise
 
+    staging_cleanup_error: OSError | None = None
     try:
         copied = 0
         for track in plan.tracks:
             check_cancelled()
             _check_destination(plan)
+            source_digest = hashlib.sha256()
+            track_bytes = 0
             with track.source.open("rb") as source, (staging / track.name).open("xb") as target:
                 while chunk := source.read(1024 * 1024):
                     check_cancelled()
                     target.write(chunk)
+                    source_digest.update(chunk)
                     copied += len(chunk)
+                    track_bytes += len(chunk)
                     progress(copied)
+            if track_bytes != track.size:
+                raise OSError(f"The source changed during transfer: {track.source.name}")
+            staged_digest = hashlib.sha256()
+            with (staging / track.name).open("rb") as staged_track:
+                while chunk := staged_track.read(1024 * 1024):
+                    staged_digest.update(chunk)
+            if staged_digest.digest() != source_digest.digest():
+                raise OSError(f"The copied bytes did not match the source: {track.name}")
         actual = {path.name: path.stat().st_size for path in staging.iterdir()}
         if actual != {track.name: track.size for track in plan.tracks}:
             raise OSError("The copied files did not match the expected names and sizes.")
@@ -479,6 +559,14 @@ def copy_book(
         with _publish_lock:
             check_cancelled()
             backup_result = _publish_book(plan, staging)
+        if plan.single_file:
+            try:
+                _check_destination_identity(plan)
+                if not os.path.samestat(staging.stat(), staging_identity):
+                    raise OSError("The temporary transfer folder changed.")
+                staging.rmdir()
+            except OSError as error:
+                staging_cleanup_error = error
     except OverwriteRecoveryNeeded:
         # A disconnected drive may still contain both copies. Keep them for recovery.
         raise
@@ -507,10 +595,18 @@ def copy_book(
         backup = backup_root / "book"
         try:
             _check_destination_identity(plan)
-            if not _same_book_folder(_book_folder_stat(backup), backup_info):
-                raise OSError("The previous book backup changed.")
-            shutil.rmtree(backup)
-            _remove_empty_backup_folder(plan, backup_root)
+            if plan.single_file:
+                if not _same_book_folder(_target_stat(backup, single_file=True), backup_info):
+                    raise OSError("The previous book backup changed.")
+                backup.unlink()
+                backup_root.rmdir()
+            else:
+                if not _same_book_folder(_book_folder_stat(backup), backup_info):
+                    raise OSError("The previous book backup changed.")
+                shutil.rmtree(backup)
+                _remove_empty_backup_folder(plan, backup_root)
         except OSError as error:
             raise PublishedWithBackup(plan.book_folder, backup) from error
+    if staging_cleanup_error is not None:
+        raise PublishedWithCleanupNeeded(plan.book_folder, staging) from staging_cleanup_error
     return plan.book_folder

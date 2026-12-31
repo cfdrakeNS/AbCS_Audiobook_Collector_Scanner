@@ -4,13 +4,12 @@ from itertools import count
 
 import pytest
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from src.core import android_transfer, player_preferences
-from src.core.player_transfer import OverwriteRecoveryNeeded, PlayerProfile
+from src.core.player_transfer import OverwriteRecoveryNeeded
 from src.core.portable_devices import DeviceObject, PortableDevice
-from src.ui import audio_players_preferences, send_book_dialog
-from src.ui.preferences_window import PreferencesWindow
+from src.ui import send_book_dialog
 
 
 class PhoneStorage:
@@ -53,7 +52,7 @@ class PhoneStorage:
         del self.entries[identifier]
 
 
-def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager, isolated_qsettings, monkeypatch):
+def test_legacy_android_destination_retry_and_send(tmp_path, qtbot, isolated_qsettings, monkeypatch):
     phone = PortableDevice("Galaxy S23", "test-android-usb")
     mounted = [phone]
     storage = PhoneStorage()
@@ -64,20 +63,12 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
         yield storage
 
     monkeypatch.setattr(android_transfer, "open_device", open_phone)
-    monkeypatch.setattr(audio_players_preferences, "discover_devices", lambda: tuple(mounted))
     monkeypatch.setattr(send_book_dialog, "discover_devices", lambda: tuple(mounted))
     shortcut_rows = []
     monkeypatch.setattr(send_book_dialog, "exec_f1_shortcuts_dialog", lambda _owner, _title, rows: shortcut_rows.append(dict(rows)))
-    owner = PreferencesWindow(ui_scaler, theme_manager)
-    qtbot.addWidget(owner)
-    editor = audio_players_preferences._DestinationEditor(owner, None)
-    qtbot.addWidget(editor)
-    editor.show()
-    editor.profile.setCurrentIndex(editor.profile.findData(PlayerProfile.ANDROID_USB))
-    assert editor.devices.itemText(1) == "Galaxy S23"
-    editor.devices.setCurrentIndex(1)
-    next(button for button in editor.findChildren(QPushButton) if button.text() == "OK").click()
-    settings = player_preferences.PlayerPreferences((editor.destination,), 0)
+    settings = player_preferences.PlayerPreferences(
+        (player_preferences.remember_android(phone),), 0
+    )
     player_preferences.save_player_preferences(isolated_qsettings, settings)
     saved = player_preferences.load_player_preferences(isolated_qsettings)
     assert saved == settings
@@ -88,7 +79,7 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
 
     mounted.clear()
     dialog = send_book_dialog.SendBookDialog(
-        source, "Test book", owner, preferences=saved, confirm_saved_destination=True,
+        source, "Test book", preferences=saved, confirm_saved_destination=True,
     )
     qtbot.addWidget(dialog)
     dialog.show()
@@ -118,7 +109,7 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
     def open_replacement_dialog(answer):
         response = []
         replacement = send_book_dialog.SendBookDialog(
-            source, "Test book", owner, preferences=saved, confirm_saved_destination=True,
+            source, "Test book", preferences=saved, confirm_saved_destination=True,
         )
         qtbot.addWidget(replacement)
 
@@ -147,7 +138,6 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
     replacement = open_replacement_dialog(QMessageBox.StandardButton.No)
     assert storage.children(shelf.identifier) == [book]
     assert storage.files[storage.children(book.identifier)[0].identifier] == b"opening"
-
     replacement = open_replacement_dialog(QMessageBox.StandardButton.Yes)
     qtbot.waitUntil(
         lambda: replacement.status.text().startswith("Test book successfully sent to Galaxy S23.")
@@ -155,6 +145,118 @@ def test_android_setup_retry_and_send(tmp_path, qtbot, ui_scaler, theme_manager,
     replaced, = storage.children(shelf.identifier)
     assert replaced.name == "Test book"
     assert storage.files[storage.children(replaced.identifier)[0].identifier] == b"new opening"
+
+
+def test_send_dialog_lists_and_remembers_android_alongside_volumes(
+    tmp_path, qtbot, isolated_qsettings, monkeypatch,
+):
+    from src.utils.settings_helpers import app_settings
+
+    phone = PortableDevice("Galaxy S23", "test-android-usb")
+    storage = PhoneStorage()
+
+    @contextmanager
+    def open_phone(identifier, *, write=False):
+        assert identifier == phone.identifier
+        yield storage
+
+    monkeypatch.setattr(android_transfer, "open_device", open_phone)
+    monkeypatch.setattr(send_book_dialog, "discover_devices", lambda: (phone,))
+    monkeypatch.setattr(send_book_dialog, "discover_removable_volumes", lambda: ())
+
+    source = tmp_path / "book"
+    source.mkdir()
+    (source / "01.mp3").write_bytes(b"opening")
+    (source / "02.mp3").write_bytes(b"ending")
+    dialog = send_book_dialog.SendBookDialog(source, "Test book")
+    qtbot.addWidget(dialog)
+
+    index = dialog.destinations.findData(phone)
+    assert index > 0
+    assert "name reported by Windows" in dialog.destinations.itemText(index)
+    dialog.destinations.setCurrentIndex(index)
+    assert not dialog.browse_button.isEnabled()
+    dialog.send_button.click()
+    qtbot.waitUntil(lambda: dialog.status.text().startswith(
+        "Test book successfully sent to Galaxy S23."
+    ))
+
+    shelf, = storage.children("storage")
+    book, = storage.children(shelf.identifier)
+    assert shelf.name == "Audiobooks"
+    assert book.name == "Test book"
+    settings = app_settings()
+    assert settings.value("send/last_destination_kind") == "android"
+    assert settings.value("send/last_android_device_id") == phone.identifier
+
+    from src.core.player_volumes import WindowsVolume, volume_for_folder
+
+    actual_volume = volume_for_folder(tmp_path)
+    volume = WindowsVolume(
+        actual_volume.root, "Other USB", actual_volume.serial,
+        actual_volume.filesystem, False,
+    )
+    monkeypatch.setattr(send_book_dialog, "discover_removable_volumes", lambda: (volume,))
+    remembered = send_book_dialog.SendBookDialog(source, "Test book")
+    qtbot.addWidget(remembered)
+    assert remembered.destinations.currentData() == phone
+
+    monkeypatch.setattr(send_book_dialog, "discover_devices", lambda: ())
+    announcements = []
+    monkeypatch.setattr(
+        send_book_dialog,
+        "announce_status_message",
+        lambda _status_bar, message, **kwargs: announcements.append(
+            (message, kwargs.get("move_focus", False))
+        ),
+    )
+    missing_phone = send_book_dialog.SendBookDialog(source, "Test book")
+    qtbot.addWidget(missing_phone)
+    missing_phone.show()
+    qtbot.waitUntil(missing_phone.refresh_button.hasFocus)
+    assert missing_phone.destinations.currentData() is None
+    assert not missing_phone.send_button.isEnabled()
+    assert "last used Android device was not found" in missing_phone.status.text()
+
+    monkeypatch.setattr(send_book_dialog, "discover_devices", lambda: (phone,))
+    missing_phone.refresh_button.click()
+
+    connected_status = (
+        "Android device reported by Windows as Galaxy S23 connected successfully."
+    )
+    qtbot.waitUntil(lambda: (connected_status, True) in announcements)
+    assert missing_phone.destinations.currentData() == phone
+    assert missing_phone.status.text() == connected_status
+
+
+def test_send_migrates_legacy_android_identity_to_destination_picker(
+    tmp_path, qtbot, main_window, isolated_qsettings, monkeypatch,
+):
+    from src.core.player_preferences import PlayerPreferences, remember_android, save_player_preferences
+    from src.database.models import Book
+    from src.utils.settings_helpers import app_settings
+
+    phone = PortableDevice("OS-reported phone", "legacy-android-id")
+    source = tmp_path / "book.mp3"
+    source.write_bytes(b"audio")
+    save_player_preferences(
+        app_settings(),
+        PlayerPreferences((remember_android(phone),), 0),
+    )
+    monkeypatch.setattr(send_book_dialog, "discover_devices", lambda: (phone,))
+    monkeypatch.setattr(send_book_dialog, "discover_removable_volumes", lambda: ())
+    monkeypatch.setattr(send_book_dialog, "resolve_send_source", lambda *_args: source)
+
+    opened = []
+    monkeypatch.setattr(
+        send_book_dialog.SendBookDialog, "exec",
+        lambda dialog: opened.append((dialog.destinations.currentData(), dialog.send_button.isHidden())),
+    )
+    send_book_dialog.send_saved_book(main_window, Book(title="Book"), "")
+
+    assert opened == [(phone, False)]
+    assert app_settings().value("send/last_destination_kind") == "android"
+    assert app_settings().value("send/last_android_device_id") == phone.identifier
 
 
 @pytest.mark.parametrize("failure", ["disconnect", "publish", "disconnect at publication"])

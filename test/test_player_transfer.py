@@ -27,7 +27,7 @@ def test_send_requires_saved_usable_path(tmp_path):
     with pytest.raises(ValueError, match="Save the book"):
         resolve_send_source(None, str(track))
     for path in ("", "missing.mp3"):
-        with pytest.raises(ValueError, match="repair the book path"):
+        with pytest.raises(ValueError, match="^Book not found\\.$"):
             resolve_send_source(1, path, str(collection))
 
 
@@ -79,6 +79,56 @@ def test_prepare_tracks_supports_mp3_m4a_and_m4b_and_preserves_extensions(tmp_pa
         "003 - 03 - ending.m4b",
     ]
     assert [track.source.read_bytes() for track in tracks] == [b"mp3", b"m4a", b"m4b"]
+
+
+@requires_windows
+@pytest.mark.parametrize("extension", [".mp3", ".m4a", ".m4b"])
+def test_single_track_is_published_directly_and_replaced_safely(tmp_path, extension):
+    source = tmp_path / f"source{extension}"
+    source.write_bytes(b"new")
+    destination = tmp_path / "player"
+    destination.mkdir()
+
+    plan = prepare_transfer(source, destination, "Book", single_file_direct=True)
+
+    assert plan.single_file
+    output = destination / f"Book{extension}"
+    assert plan.book_folder == output
+    assert copy_book(plan) == output
+    assert [path.name for path in destination.iterdir()] == [output.name]
+    assert output.read_bytes() == b"new"
+
+    source.write_bytes(b"replacement")
+    plan = prepare_transfer(source, destination, "Book", single_file_direct=True)
+    with pytest.raises(FileExistsError, match="Confirm overwriting"):
+        copy_book(plan)
+    assert copy_book(plan, overwrite=True) == output
+    assert output.read_bytes() == b"replacement"
+    assert [path.name for path in destination.iterdir()] == [output.name]
+
+
+@requires_windows
+def test_single_file_overwrite_restores_previous_copy_when_publish_fails(tmp_path, monkeypatch):
+    source = tmp_path / "source.mp3"
+    source.write_bytes(b"replacement")
+    destination = tmp_path / "player"
+    destination.mkdir()
+    existing = destination / "Book.mp3"
+    existing.write_bytes(b"previous")
+    plan = prepare_transfer(source, destination, "Book", single_file_direct=True)
+    original_rename = Path.rename
+
+    def fail_publish(path, target):
+        if path.parent.name.startswith(".abcs-send-"):
+            raise OSError("Simulated publish failure")
+        return original_rename(path, target)
+
+    monkeypatch.setattr(Path, "rename", fail_publish)
+    with pytest.raises(OSError, match="Simulated publish failure"):
+        copy_book(plan, overwrite=True)
+
+    assert existing.read_bytes() == b"previous"
+    assert [path.name for path in destination.iterdir()] == ["Book.mp3"]
 
 
 @requires_windows
@@ -317,7 +367,7 @@ def test_stream_card_publishes_ordered_tracks_to_bookshelf(tmp_path):
     assert list(card.iterdir()) == [shelf]
 
 
-def test_stream_card_requires_player_initialized_bookshelf(tmp_path):
+def test_stream_card_creates_missing_bookshelf_and_copies_single_track_directly(tmp_path):
     from src.core.player_transfer import PlayerProfile
 
     source = tmp_path / "book.mp3"
@@ -325,9 +375,10 @@ def test_stream_card_requires_player_initialized_bookshelf(tmp_path):
     card = tmp_path / "card"
     card.mkdir()
 
-    with pytest.raises(ValueError, match="Initialize the SD card"):
-        prepare_transfer(source, card, "Test book", profile=PlayerProfile.STREAM_3_SD)
-    assert list(card.iterdir()) == []
+    plan = prepare_transfer(source, card, "Test book", profile=PlayerProfile.STREAM_3_SD)
+    assert plan.single_file
+    assert copy_book(plan) == card / "$VROtherBooks" / "Test book.mp3"
+    assert (card / "$VROtherBooks" / "Test book.mp3").read_bytes() == b"source"
 
 
 @requires_windows

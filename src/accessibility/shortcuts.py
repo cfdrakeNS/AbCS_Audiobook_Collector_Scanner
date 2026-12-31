@@ -73,8 +73,8 @@ PREVIEW_WINDOW_SHORTCUTS = {
 
 SEND_BOOK_DIALOG_SHORTCUTS = {
     "D": ("Focus Destination", "destinations"),
-    "B": ("Browse for a folder", "browse_button"),
-    "R": ("Retry or refresh the drive list", "refresh_button"),
+    "B": ("Browse for a USB/SD folder", "browse_button"),
+    "R": ("Refresh connected destinations", "refresh_button"),
     "S": ("Send the book", "send_button"),
 }
 

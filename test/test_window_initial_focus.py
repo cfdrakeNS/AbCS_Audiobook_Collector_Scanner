@@ -64,19 +64,14 @@ def test_preferences_tab_from_blurb_reaches_first_control(qapp, ui_scaler, theme
     window.close()
 
 
-def test_preferences_hides_audio_players_tab_from_navigation(
+def test_preferences_omits_audio_players_and_cycles_supported_tabs(
     qapp, ui_scaler, theme_manager
 ):
-    from src.accessibility.shortcuts import ShortcutManager
-
     window = PreferencesWindow(ui_scaler, theme_manager)
-    if window.audio_players is None:
-        window.close()
-        pytest.skip("Audio Players preferences are not available on this platform")
-
-    assert not window.tab_widget.isTabVisible(window.TAB_AUDIO_PLAYERS)
-    assert "A" not in ShortcutManager.PREFERENCES_WINDOW_SHORTCUTS
-    assert "A" not in window.ALLOWED_ALT_LETTERS
+    assert window.tab_widget.count() == 4
+    assert "Audio Players" not in [
+        window.tab_widget.tabText(index) for index in range(window.tab_widget.count())
+    ]
 
     window.show()
     qapp.processEvents()
@@ -86,9 +81,6 @@ def test_preferences_hides_audio_players_tab_from_navigation(
 
     window.tab_widget.setCurrentIndex(window.TAB_VALIDATION)
     window._cycle_tab(+1)
-    assert window.tab_widget.currentIndex() == window.TAB_DISPLAY
-
-    window._switch_to_tab(window.TAB_AUDIO_PLAYERS)
     assert window.tab_widget.currentIndex() == window.TAB_DISPLAY
 
     window.close()
