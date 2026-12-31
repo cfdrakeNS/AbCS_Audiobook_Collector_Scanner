@@ -542,6 +542,15 @@ class BookDetailsWindow(AccessibleDialog):
             and event.type() == QEvent.Hide
         ):
             return False
+        if event.type() == QEvent.KeyPress and event.key() in (
+            Qt.Key_Tab,
+            Qt.Key_Backtab,
+        ):
+            forward = event.key() == Qt.Key_Tab and not (
+                event.modifiers() & Qt.ShiftModifier
+            )
+            if self._route_tab_focus(forward, source):
+                return True
         if source is getattr(self, "format_combo", None) and not getattr(
             self, "_in_edit_mode", False
         ):
@@ -1524,7 +1533,10 @@ class BookDetailsWindow(AccessibleDialog):
 
         self.send_book_button = QPushButton("Send Book to Player…")
         self.send_book_button.setAccessibleName("Send Book to Player")
-        self.send_book_button.setAccessibleDescription("Copy this saved MP3 audiobook to the configured player - Ctrl+T")
+        self.send_book_button.setAccessibleDescription(
+            "Send this saved audiobook to a selected destination - Ctrl+T"
+        )
+        self.send_book_button.setFocusPolicy(Qt.StrongFocus)
         self.send_book_button.setDefault(False)
         self.send_book_button.setAutoDefault(False)
         self.send_book_button.clicked.connect(self.on_send_book)
@@ -1722,7 +1734,10 @@ class BookDetailsWindow(AccessibleDialog):
                     "Listen to this book inside AbCS",
                     "Listen to this book inside AbCS",
                 ),
-                self.send_book_button: "Copy this book to the configured player",
+                self.send_book_button: (
+                    "Send this saved audiobook to a selected destination",
+                    "Send this saved audiobook to a selected destination - Ctrl+T",
+                ),
             }
         )
         apply_status_bar_tooltip(self.status_bar, "")
@@ -3478,21 +3493,133 @@ class BookDetailsWindow(AccessibleDialog):
                 line.setFocusPolicy(combo_policy)
         # Rebuild tab order so Tab never visits the hidden stack page.
         if getattr(self, "_in_edit_mode", False):
-            self.setTabOrder(self.title_edit, self.author_combo)
-            self.setTabOrder(self.author_combo, self.series_combo)
-            self.setTabOrder(self.series_combo, self.series_number_edit)
-            self.setTabOrder(self.series_number_edit, self.genre_combo)
-            self.setTabOrder(self.genre_combo, self.plot_stack)
-            self.setTabOrder(self.reader_edit, self.collection_combo)
-            self._set_read_date_tab_order(self.collection_combo)
+            edit_tab_order = self._edit_mode_tab_order()
+            for index, widget in enumerate(edit_tab_order):
+                self.setTabOrder(
+                    widget, edit_tab_order[(index + 1) % len(edit_tab_order)]
+                )
         else:
-            self.setTabOrder(self.title_edit, self.author_label_display)
-            self.setTabOrder(self.author_label_display, self.series_label_display)
-            self.setTabOrder(self.series_label_display, self.series_number_edit)
-            self.setTabOrder(self.series_number_edit, self.genre_label_display)
-            self.setTabOrder(self.genre_label_display, self.plot_stack)
-            self.setTabOrder(self.reader_edit, self.collection_label_display)
-            self._set_read_date_tab_order(self.collection_label_display)
+            view_tab_order = self._view_mode_tab_order()
+            for index, widget in enumerate(view_tab_order):
+                self.setTabOrder(
+                    widget, view_tab_order[(index + 1) % len(view_tab_order)]
+                )
+
+    def _view_mode_tab_order(self):
+        read_date_stops = (
+            self.read_date.parts()
+            if getattr(self, "_read_date_is_combo", False)
+            else (self.read_date,)
+        )
+        return (
+            self.title_edit,
+            self.author_label_display,
+            self.series_label_display,
+            self.series_number_edit,
+            self.genre_label_display,
+            self.plot_stack,
+            self.cover_label,
+            self.year_spin,
+            self.time_edit,
+            self.listen_progress_edit,
+            self.clear_listen_progress_button,
+            self.files_edit,
+            self.format_combo,
+            self.bitrate_edit,
+            self.reader_edit,
+            self.collection_label_display,
+            *read_date_stops,
+            self.clear_read_date_button,
+            self.want_to_read_checkbox,
+            self.size_edit,
+            self.source_edit,
+            self.added_edit,
+            self.path_edit,
+            self.new_button,
+            self.edit_button,
+            self.save_button,
+            self.delete_button,
+            self.get_web_details_button,
+            self.preview_button,
+            self.send_book_button,
+        )
+
+    def _edit_mode_tab_order(self):
+        read_date_stops = (
+            self.read_date.parts()
+            if getattr(self, "_read_date_is_combo", False)
+            else (self.read_date,)
+        )
+        order = [
+            self.title_edit,
+            self.author_combo,
+            self.series_combo,
+            self.series_number_edit,
+            self.genre_combo,
+            self.comments_edit,
+            self.cover_label,
+            self.year_spin,
+            self.time_edit,
+            self.listen_progress_edit,
+            self.clear_listen_progress_button,
+            self.files_edit,
+            self.format_combo,
+            self.bitrate_edit,
+            self.reader_edit,
+            self.collection_combo,
+            *read_date_stops,
+            self.clear_read_date_button,
+            self.want_to_read_checkbox,
+            self.size_edit,
+            self.source_edit,
+            self.added_edit,
+            self.path_edit,
+            self.browse_path_button,
+        ]
+        if self.errors_edit is not None:
+            order.append(self.errors_edit)
+        order.append(self.save_button)
+        return tuple(order)
+
+    def focusNextPrevChild(self, next_widget):
+        """Route Tab through the visible field page in either mode."""
+        if self._route_tab_focus(next_widget):
+            return True
+        return super().focusNextPrevChild(next_widget)
+
+    def _route_tab_focus(self, forward, source=None):
+        order = (
+            self._edit_mode_tab_order()
+            if getattr(self, "_in_edit_mode", False)
+            else self._view_mode_tab_order()
+        )
+        current = self.focusWidget()
+        current_index = next(
+            (
+                index
+                for index, widget in enumerate(order)
+                if current in (widget, widget.focusProxy())
+                or (
+                    source is not None
+                    and source in (widget, widget.focusProxy())
+                )
+            ),
+            None,
+        )
+        if current_index is not None:
+            direction = 1 if forward else -1
+            for offset in range(1, len(order)):
+                target = order[(current_index + direction * offset) % len(order)]
+                if (
+                    target is current
+                    or not target.isVisibleTo(self)
+                    or not target.isEnabled()
+                    or not target.focusPolicy() & Qt.TabFocus
+                ):
+                    continue
+                target.setFocus(Qt.TabFocusReason)
+                return True
+        return False
 
     def _set_read_date_tab_order(self, before):
         """Tab from ``before`` through the read date, Clear, then Want to read.
@@ -3554,8 +3681,8 @@ class BookDetailsWindow(AccessibleDialog):
             self.browse_path_button.setVisible(not read_only)
         # Source
         self.source_edit.setReadOnly(read_only)
-        # Added date
-        self.added_edit.setReadOnly(read_only)
+        # Added date is maintained by the app when the book is saved.
+        self.added_edit.setReadOnly(True)
 
     def _focus_plot(self):
         """Focus plot line list in view mode or editor in edit mode."""
@@ -3652,6 +3779,7 @@ class BookDetailsWindow(AccessibleDialog):
             self.reader_edit.setText("")
         finally:
             self._loading_fields = False
+        self._show_book_cover()
         self._update_preview_button_state()
 
     def _on_path_edit_changed(self):

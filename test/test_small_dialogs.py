@@ -35,7 +35,7 @@ def test_about_dialog_stays_narrow_when_shown(ui_scaler, qtbot):
     assert abs(dialog.width() - width) <= 4
     _assert_prose_fits(dialog, dialog.about_label)
     about_text = " ".join(dialog.about_label.toPlainText().split())
-    assert "Send Book to Player copies MP3 audiobooks to removable media (Ctrl+T)." in about_text
+    assert "Send Book to Player copies most audiobook formats to removable media (Ctrl+T)." in about_text
     _close_after_focus_timer(qtbot, dialog)
 
 

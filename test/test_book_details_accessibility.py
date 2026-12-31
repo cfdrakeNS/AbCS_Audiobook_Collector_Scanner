@@ -8,7 +8,7 @@ from PySide6.QtGui import QGuiApplication
 
 from src.database.connection import DatabaseManager
 from src.database.models import Book, Collection
-from src.database.queries import AuthorQueries, BookQueries, CollectionQueries
+from src.database.queries import AuthorQueries, BookQueries, CollectionQueries, SeriesQueries
 from src.ui.book_details import BookDetailsWindow
 
 def _ensure_sample_books(db: DatabaseManager, count: int = 2) -> list[Book]:
@@ -815,6 +815,74 @@ def test_book_details_cover_shows_embedded_art(
     window.close()
 
 
+def test_new_book_clears_previous_cover_immediately(
+    temp_db, ui_scaler, theme_manager, tmp_path, qtbot
+):
+    from mutagen.id3 import APIC, ID3
+
+    art = tmp_path / "with-art.mp3"
+    art.write_bytes(b"")
+    tags = ID3()
+    tags.add(
+        APIC(
+            encoding=3,
+            mime="image/jpeg",
+            type=3,
+            desc="Cover",
+            data=_jpeg_bytes(),
+        )
+    )
+    tags.save(art)
+
+    book = _ensure_sample_books(temp_db, count=1)[0]
+    book.path = str(art)
+    window = BookDetailsWindow(
+        temp_db,
+        ui_scaler,
+        book=book,
+        parent=None,
+        theme_manager=theme_manager,
+    )
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: window.cover_label.accessibleName() == "Book cover")
+
+    window.on_new()
+
+    assert window.cover_label.accessibleName() == "No cover"
+    assert window.cover_label.pixmap() is not None
+    assert not window.cover_label.pixmap().isNull()
+    window.close()
+
+
+def test_date_added_stays_read_only_in_new_and_edit_modes(
+    temp_db, ui_scaler, theme_manager
+):
+    new_window = BookDetailsWindow(
+        temp_db,
+        ui_scaler,
+        parent=None,
+        theme_manager=theme_manager,
+    )
+    try:
+        assert new_window.added_edit.isReadOnly()
+    finally:
+        new_window.close()
+
+    book = _ensure_sample_books(temp_db, count=1)[0]
+    edit_window = BookDetailsWindow(
+        temp_db,
+        ui_scaler,
+        book=book,
+        parent=None,
+        theme_manager=theme_manager,
+    )
+    try:
+        edit_window.on_edit_mode()
+        assert edit_window.added_edit.isReadOnly()
+    finally:
+        edit_window.close()
+
+
 def test_book_details_browse_path_edit_mode_only(temp_db, ui_scaler, theme_manager):
     books = _ensure_sample_books(temp_db, count=1)
     window = BookDetailsWindow(
@@ -892,3 +960,290 @@ def test_book_details_tab_order_includes_cover(temp_db, ui_scaler, theme_manager
     assert window.cover_label.focusPolicy() == Qt.StrongFocus
     assert window.cover_label.width() == window.cover_label.height()
     window.close()
+
+
+@pytest.mark.parametrize("screen_reader_active", [False, True])
+def test_view_mode_tab_from_title_visits_author_before_read_date(
+    temp_db, ui_scaler, theme_manager, qtbot, monkeypatch, screen_reader_active,
+):
+    _screen_reader_running(monkeypatch, screen_reader_active)
+    book = _ensure_sample_books(temp_db, count=1)[0]
+    window = BookDetailsWindow(
+        temp_db,
+        ui_scaler,
+        book=book,
+        parent=None,
+        theme_manager=theme_manager,
+    )
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(window.isActiveWindow)
+
+    window.title_edit.setFocus()
+    qtbot.wait(100)
+    assert window.focusWidget() is window.title_edit
+    expected = [
+        window.author_label_display,
+        window.series_label_display,
+        window.series_number_edit,
+        window.genre_label_display,
+        window.plot_stack.focusProxy() or window.plot_stack,
+        window.cover_label,
+        window.year_spin.focusProxy() or window.year_spin,
+        window.time_edit,
+        window.listen_progress_edit,
+    ]
+    if window.clear_listen_progress_button.isVisibleTo(window):
+        expected.append(window.clear_listen_progress_button)
+    expected.extend(
+        [
+            window.files_edit,
+            window.format_combo.focusProxy() or window.format_combo,
+            window.bitrate_edit,
+            window.reader_edit,
+            window.collection_label_display,
+        ]
+    )
+    expected.extend(
+        window.read_date.parts()
+        if window._read_date_is_combo
+        else (window.read_date.focusProxy() or window.read_date,)
+    )
+    for index, next_widget in enumerate(expected):
+        qtbot.keyClick(window.focusWidget(), Qt.Key_Tab)
+        assert window.focusWidget() is next_widget, (
+            f"Tab {index + 1} focused "
+            f"{window.focusWidget().accessibleName() or type(window.focusWidget()).__name__}, "
+            f"expected {next_widget.accessibleName() or type(next_widget).__name__}."
+        )
+    window.close()
+
+
+@pytest.mark.parametrize("screen_reader_active", [False, True])
+def test_edit_mode_tab_from_title_visits_metadata_fields(
+    temp_db, ui_scaler, theme_manager, qtbot, monkeypatch, screen_reader_active,
+):
+    _screen_reader_running(monkeypatch, screen_reader_active)
+    book = _ensure_sample_books(temp_db, count=1)[0]
+    book.series_id = SeriesQueries(temp_db).insert("Edit Tab Series")
+    book.series_name = "Edit Tab Series"
+    book.series_number = 1
+    window = BookDetailsWindow(
+        temp_db,
+        ui_scaler,
+        book=book,
+        parent=None,
+        theme_manager=theme_manager,
+    )
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(window.isActiveWindow)
+    window.on_edit_mode()
+    window.title_edit.setFocus()
+    qtbot.wait(100)
+    assert window.focusWidget() is window.title_edit
+    assert window.series_combo.currentText() == "Edit Tab Series"
+    assert window.series_number_edit.focusPolicy() == Qt.StrongFocus
+
+    expected = [
+        window.author_combo,
+        window.series_combo,
+        window.series_number_edit,
+        window.genre_combo,
+        window.comments_edit,
+        window.cover_label,
+        window.year_spin.focusProxy() or window.year_spin,
+        window.time_edit,
+        window.listen_progress_edit,
+    ]
+    if window.clear_listen_progress_button.isVisibleTo(window):
+        expected.append(window.clear_listen_progress_button)
+    expected.extend(
+        [
+            window.files_edit,
+            window.format_combo.focusProxy() or window.format_combo,
+            window.bitrate_edit,
+            window.reader_edit,
+            window.collection_combo,
+        ]
+    )
+    expected.extend(
+        window.read_date.parts()
+        if window._read_date_is_combo
+        else (window.read_date.focusProxy() or window.read_date,)
+    )
+    expected.extend(
+        [
+            window.clear_read_date_button,
+            window.want_to_read_checkbox,
+            window.size_edit,
+            window.source_edit,
+            window.added_edit,
+            window.path_edit,
+            window.browse_path_button,
+            window.save_button,
+        ]
+    )
+    for index, next_widget in enumerate(expected):
+        qtbot.keyClick(window.focusWidget(), Qt.Key_Tab)
+        assert window.focusWidget() is next_widget, (
+            f"Tab {index + 1} focused "
+            f"{window.focusWidget().accessibleName() or type(window.focusWidget()).__name__}, "
+            f"expected {next_widget.accessibleName() or type(next_widget).__name__}."
+        )
+    window.close()
+
+
+@pytest.mark.parametrize("screen_reader_active", [False, True])
+def test_tab_from_path_reaches_action_buttons_before_read_date(
+    temp_db, ui_scaler, theme_manager, qtbot, monkeypatch, screen_reader_active,
+):
+    monkeypatch.setattr(
+        "src.accessibility.screen_reader.is_screen_reader_active",
+        lambda: screen_reader_active,
+    )
+    books = _ensure_sample_books(temp_db, count=1)
+    window = BookDetailsWindow(
+        temp_db,
+        ui_scaler,
+        book=books[0],
+        parent=None,
+        theme_manager=theme_manager,
+    )
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(window.isActiveWindow)
+
+    window.path_edit.setFocus()
+    qtbot.wait(100)
+    assert window.focusWidget() is window.path_edit
+    expected = (
+        window.new_button,
+        window.edit_button,
+        window.delete_button,
+        window.get_web_details_button,
+        window.preview_button,
+        window.send_book_button,
+        window.title_edit,
+    )
+    for next_widget in expected:
+        qtbot.keyClick(window.focusWidget(), Qt.Key_Tab)
+        assert window.focusWidget() is next_widget, (
+            f"Tab from Path/action buttons focused "
+            f"{type(window.focusWidget()).__name__}:"
+            f"{window.focusWidget().accessibleName()}, expected "
+            f"{type(next_widget).__name__}:{next_widget.accessibleName()}."
+        )
+    qtbot.keyClick(window.focusWidget(), Qt.Key_Tab, Qt.ShiftModifier)
+    assert window.focusWidget() is window.send_book_button
+    window.close()
+
+
+@pytest.mark.parametrize("screen_reader_active", [False, True])
+def test_edit_mode_tabs_from_path_through_browse_to_save(
+    temp_db, ui_scaler, theme_manager, qtbot, monkeypatch, screen_reader_active,
+):
+    monkeypatch.setattr(
+        "src.accessibility.screen_reader.is_screen_reader_active",
+        lambda: screen_reader_active,
+    )
+    books = _ensure_sample_books(temp_db, count=1)
+    window = BookDetailsWindow(
+        temp_db,
+        ui_scaler,
+        book=books[0],
+        parent=None,
+        theme_manager=theme_manager,
+    )
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(window.isActiveWindow)
+    window.on_edit_mode()
+    assert window._in_edit_mode
+
+    window.path_edit.setFocus()
+    qtbot.wait(100)
+    assert window.focusWidget() is window.path_edit
+    qtbot.keyClick(window.focusWidget(), Qt.Key_Tab)
+    assert window.focusWidget() is window.browse_path_button
+    qtbot.keyClick(window.focusWidget(), Qt.Key_Tab)
+    assert window.focusWidget() is window.save_button
+    qtbot.keyClick(window.focusWidget(), Qt.Key_Tab, Qt.ShiftModifier)
+    assert window.focusWidget() is window.browse_path_button
+    window.close()
+
+
+def test_keep_edit_mode_tabs_from_path_through_errors_to_save(
+    temp_db, ui_scaler, theme_manager, qtbot,
+):
+    books = _ensure_sample_books(temp_db, count=1)
+    window = BookDetailsWindow(
+        temp_db,
+        ui_scaler,
+        book=books[0],
+        parent=None,
+        theme_manager=theme_manager,
+        keep_edit_mode=True,
+    )
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(window.isActiveWindow)
+    window.on_edit_mode()
+
+    window.path_edit.setFocus()
+    qtbot.wait(100)
+    qtbot.keyClick(window.focusWidget(), Qt.Key_Tab)
+    assert window.focusWidget() is window.browse_path_button
+    qtbot.keyClick(window.focusWidget(), Qt.Key_Tab)
+    assert window.focusWidget() is window.errors_edit
+    qtbot.keyClick(window.focusWidget(), Qt.Key_Tab)
+    assert window.focusWidget() is window.save_button
+    qtbot.keyClick(window.focusWidget(), Qt.Key_Tab, Qt.ShiftModifier)
+    assert window.focusWidget() is window.errors_edit
+    window.close()
+
+
+@pytest.mark.parametrize("screen_reader_active", [False, True])
+def test_send_button_accessibility_and_footer_fit_at_200_percent(
+    temp_db, qapp, ui_scaler, theme_manager, monkeypatch, screen_reader_active,
+):
+    _screen_reader_running(monkeypatch, screen_reader_active)
+    books = _ensure_sample_books(temp_db, count=1)
+    previous_scale = ui_scaler.current_scale
+    ui_scaler.set_scale(200)
+    window = None
+    try:
+        window = BookDetailsWindow(
+            temp_db,
+            ui_scaler,
+            book=books[0],
+            parent=None,
+            theme_manager=theme_manager,
+        )
+        window.show()
+        qapp.processEvents()
+
+        assert window.send_book_button.focusPolicy() == Qt.StrongFocus
+        assert window.send_book_button.accessibleDescription() == (
+            "Send this saved audiobook to a selected destination - Ctrl+T"
+        )
+        assert window.send_book_button.styleSheet()
+
+        actions = (
+            window.new_button,
+            window.edit_button,
+            window.save_button,
+            window.delete_button,
+            window.get_web_details_button,
+            window.preview_button,
+            window.send_book_button,
+        )
+        visible_actions = [button for button in actions if button.isVisible()]
+        assert visible_actions[-1] is window.send_book_button
+        assert visible_actions[-1].geometry().right() < window.width()
+        for first, second in zip(visible_actions, visible_actions[1:]):
+            assert first.geometry().right() < second.geometry().left()
+    finally:
+        if window is not None:
+            window.close()
+        ui_scaler.set_scale(previous_scale)
